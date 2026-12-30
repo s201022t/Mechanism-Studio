@@ -6,7 +6,8 @@
 
 > **現状(2026-12-31):** 独立2輪ベース、アーム機構(ラック・スライダー・グリッパー・昇降リンク)、両者の同時設計、形状検査、STEP/STL・部品表の出力が動く開発版です。
 > 実部品の寸法に未確定のものがあるため、**どの設計もまだ製造承認できません**。実機印刷・組立は未実施です。
-> 実装済み/未実装は [TASKS.md](TASKS.md)、試験結果は [TEST_RESULTS.md](TEST_RESULTS.md) を参照してください。
+> 実装済み/未実装は [TASKS.md](TASKS.md)、試験結果は [TEST_RESULTS.md](TEST_RESULTS.md)、再開の手順は [SESSION_HANDOFF.md](SESSION_HANDOFF.md) を参照してください。
+実機で確かめる手順は [docs/HARDWARE_CHECK.md](docs/HARDWARE_CHECK.md)、測ってほしい寸法は [docs/MEASUREMENTS_NEEDED.md](docs/MEASUREMENTS_NEEDED.md)。
 
 ## 使い方(Windows / Python 3.12)
 
@@ -21,7 +22,7 @@
 .\.venv\Scripts\python.exe -X utf8 -m mechstudio design examples\wro_two_wheel.json --out out\wro
 ```
 
-画面の「部品ライブラリ」で部品の追加・編集・STEP取込、「精度向上」で放置型の設計規則の改善ができます。
+出力には STEP、STL、3MF、部品表、組立手順が含まれます。画面の「部品ライブラリ」で部品の追加・編集・STEP取込、「精度向上」で放置型の設計規則の改善ができます。
 
 別のWindows PCで使う配布フォルダ(Python不要、約210 MB)は次で作れます。`dist\MechanismStudio.zip` を展開して `start.cmd` を実行します。
 
