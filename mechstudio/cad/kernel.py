@@ -1,0 +1,224 @@
+"""Thin wrapper over Open CASCADE (OCP). All lengths are millimetres.
+
+Only this module and ``features`` import OCP, so the kernel can be replaced
+without touching the design or verification logic.
+"""
+from __future__ import annotations
+
+import math
+from pathlib import Path
+
+from OCP.Bnd import Bnd_Box
+from OCP.BRep import BRep_Builder
+from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+from OCP.BRepBndLib import BRepBndLib
+from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+from OCP.BRepCheck import BRepCheck_Analyzer
+from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+from OCP.BRepGProp import BRepGProp
+from OCP.BRepMesh import BRepMesh_IncrementalMesh
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+from OCP.gp import gp_Ax1, gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
+from OCP.GProp import GProp_GProps
+from OCP.IFSelect import IFSelect_ReturnStatus
+from OCP.Interface import Interface_Static
+from OCP.STEPControl import STEPControl_Reader, STEPControl_StepModelType, STEPControl_Writer
+from OCP.StlAPI import StlAPI_Writer
+from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED, TopAbs_SOLID
+from OCP.TopExp import TopExp_Explorer
+from OCP.TopLoc import TopLoc_Location
+from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Shape
+
+Vec = tuple[float, float, float]
+
+
+class CadError(RuntimeError):
+    """A kernel operation failed; never treat the result as usable geometry."""
+
+
+def box(x0: float, y0: float, z0: float, x1: float, y1: float, z1: float) -> TopoDS_Shape:
+    """Axis-aligned box from two opposite corners."""
+    if not (x1 > x0 and y1 > y0 and z1 > z0):
+        raise CadError(f"degenerate box {(x0, y0, z0)} - {(x1, y1, z1)}")
+    return BRepPrimAPI_MakeBox(gp_Pnt(x0, y0, z0), gp_Pnt(x1, y1, z1)).Shape()
+
+
+def cylinder(base: Vec, axis: Vec, radius: float, height: float) -> TopoDS_Shape:
+    if radius <= 0 or height <= 0:
+        raise CadError(f"degenerate cylinder r={radius} h={height}")
+    frame = gp_Ax2(gp_Pnt(*base), gp_Dir(*axis))
+    return BRepPrimAPI_MakeCylinder(frame, radius, height).Shape()
+
+
+def _boolean(op_class, a: TopoDS_Shape, b: TopoDS_Shape) -> TopoDS_Shape:
+    op = op_class(a, b)
+    if not op.IsDone():
+        raise CadError(f"{op_class.__name__} failed")
+    return op.Shape()
+
+
+def compound(shapes: list[TopoDS_Shape]) -> TopoDS_Shape:
+    builder = BRep_Builder()
+    result = TopoDS_Compound()
+    builder.MakeCompound(result)
+    for shape in shapes:
+        builder.Add(result, shape)
+    return result
+
+
+def fuse(shapes: list[TopoDS_Shape]) -> TopoDS_Shape:
+    if not shapes:
+        raise CadError("nothing to fuse")
+    result = shapes[0]
+    for shape in shapes[1:]:
+        result = _boolean(BRepAlgoAPI_Fuse, result, shape)
+    return result
+
+
+def cut(base: TopoDS_Shape, tools: list[TopoDS_Shape]) -> TopoDS_Shape:
+    result = base
+    for tool in tools:
+        result = _boolean(BRepAlgoAPI_Cut, result, tool)
+    return result
+
+
+def common(a: TopoDS_Shape, b: TopoDS_Shape) -> TopoDS_Shape:
+    return _boolean(BRepAlgoAPI_Common, a, b)
+
+
+def translate(shape: TopoDS_Shape, offset: Vec) -> TopoDS_Shape:
+    trsf = gp_Trsf()
+    trsf.SetTranslation(gp_Vec(*offset))
+    return BRepBuilderAPI_Transform(shape, trsf, True).Shape()
+
+
+def rotate(shape: TopoDS_Shape, origin: Vec, axis: Vec, degrees: float) -> TopoDS_Shape:
+    trsf = gp_Trsf()
+    trsf.SetRotation(gp_Ax1(gp_Pnt(*origin), gp_Dir(*axis)), math.radians(degrees))
+    return BRepBuilderAPI_Transform(shape, trsf, True).Shape()
+
+
+def mirror_x(shape: TopoDS_Shape, x: float = 0.0) -> TopoDS_Shape:
+    """Mirror across the YZ plane at ``x`` (the robot's left/right plane)."""
+    trsf = gp_Trsf()
+    trsf.SetMirror(gp_Ax2(gp_Pnt(x, 0, 0), gp_Dir(1, 0, 0)))
+    return BRepBuilderAPI_Transform(shape, trsf, True).Shape()
+
+
+def solids(shape: TopoDS_Shape) -> list[TopoDS_Shape]:
+    found = []
+    explorer = TopExp_Explorer(shape, TopAbs_SOLID)
+    while explorer.More():
+        found.append(TopoDS.Solid(explorer.Current()))
+        explorer.Next()
+    return found
+
+
+def faces(shape: TopoDS_Shape) -> list:
+    found = []
+    explorer = TopExp_Explorer(shape, TopAbs_FACE)
+    while explorer.More():
+        found.append(TopoDS.Face(explorer.Current()))
+        explorer.Next()
+    return found
+
+
+def volume(shape: TopoDS_Shape) -> float:
+    props = GProp_GProps()
+    BRepGProp.VolumeProperties_s(shape, props)
+    return props.Mass()
+
+
+def center_of_volume(shape: TopoDS_Shape) -> Vec:
+    props = GProp_GProps()
+    BRepGProp.VolumeProperties_s(shape, props)
+    point = props.CentreOfMass()
+    return (point.X(), point.Y(), point.Z())
+
+
+def bbox(shape: TopoDS_Shape) -> tuple[Vec, Vec]:
+    box_ = Bnd_Box()
+    BRepBndLib.AddOptimal_s(shape, box_, False, False)
+    if box_.IsVoid():
+        raise CadError("shape has no extent")
+    lo, hi = box_.CornerMin(), box_.CornerMax()
+    return (lo.X(), lo.Y(), lo.Z()), (hi.X(), hi.Y(), hi.Z())
+
+
+def size(shape: TopoDS_Shape) -> Vec:
+    lo, hi = bbox(shape)
+    return (hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2])
+
+
+def is_valid(shape: TopoDS_Shape) -> bool:
+    return BRepCheck_Analyzer(shape).IsValid()
+
+
+def interference_volume(a: TopoDS_Shape, b: TopoDS_Shape) -> float:
+    """Volume shared by two solids; 0.0 when they only touch or are apart."""
+    lo_a, hi_a = bbox(a)
+    lo_b, hi_b = bbox(b)
+    if any(hi_a[i] <= lo_b[i] or hi_b[i] <= lo_a[i] for i in range(3)):
+        return 0.0
+    shared = common(a, b)
+    return sum(volume(s) for s in solids(shared))
+
+
+def min_distance(a: TopoDS_Shape, b: TopoDS_Shape) -> float:
+    probe = BRepExtrema_DistShapeShape(a, b)
+    if not probe.IsDone():
+        raise CadError("distance computation failed")
+    return probe.Value()
+
+
+def read_step(path: str | Path) -> TopoDS_Shape:
+    reader = STEPControl_Reader()
+    if reader.ReadFile(str(path)) != IFSelect_ReturnStatus.IFSelect_RetDone:
+        raise CadError(f"cannot read STEP file: {path}")
+    reader.TransferRoots()
+    shape = reader.OneShape()
+    if shape.IsNull():
+        raise CadError(f"STEP file has no geometry: {path}")
+    return shape
+
+
+def write_step(shape: TopoDS_Shape, path: str | Path) -> None:
+    writer = STEPControl_Writer()
+    Interface_Static.SetCVal_s("write.step.unit", "MM")
+    writer.Transfer(shape, STEPControl_StepModelType.STEPControl_AsIs)
+    if writer.Write(str(path)) != IFSelect_ReturnStatus.IFSelect_RetDone:
+        raise CadError(f"cannot write STEP file: {path}")
+
+
+def write_stl(shape: TopoDS_Shape, path: str | Path, tolerance: float = 0.05) -> None:
+    BRepMesh_IncrementalMesh(shape, tolerance, False, 0.3, True)
+    writer = StlAPI_Writer()
+    writer.ASCIIMode = False
+    if not writer.Write(shape, str(path)):
+        raise CadError(f"cannot write STL file: {path}")
+
+
+def mesh(shape: TopoDS_Shape, tolerance: float = 0.15) -> dict:
+    """Triangulate for display only. Verification never reads this mesh."""
+    BRepMesh_IncrementalMesh(shape, tolerance, False, 0.35, True)
+    from OCP.BRep import BRep_Tool
+
+    positions: list[float] = []
+    indices: list[int] = []
+    for face in faces(shape):
+        location = TopLoc_Location()
+        tri = BRep_Tool.Triangulation_s(face, location)
+        if tri is None:
+            continue
+        trsf = location.Transformation()
+        start = len(positions) // 3
+        for i in range(1, tri.NbNodes() + 1):
+            p = tri.Node(i).Transformed(trsf)
+            positions.extend((round(p.X(), 3), round(p.Y(), 3), round(p.Z(), 3)))
+        reverse = face.Orientation() == TopAbs_REVERSED
+        for i in range(1, tri.NbTriangles() + 1):
+            a, b, c = tri.Triangle(i).Get()
+            if reverse:
+                b, c = c, b
+            indices.extend((start + a - 1, start + b - 1, start + c - 1))
+    return {"positions": positions, "indices": indices}
