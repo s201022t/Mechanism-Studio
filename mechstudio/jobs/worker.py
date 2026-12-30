@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 from ..cad import kernel
-from ..design import animation, arm, base, search
+from ..design import animation, arm, base, display, search
 from ..library.store import load_library
 from .runner import run_job
 
@@ -36,17 +36,12 @@ def build(directory: Path, key: str):
 
 
 def mesh(directory: Path, key: str) -> None:
-    printed, components, _, _, moves = build(directory, key)
-    items = [{"name": n, "group": "printed", "color": "#d9a441", **kernel.mesh(s, 0.08)} for n, s in printed.items()]
-    items += [{"name": n, "group": "component", "color": c, "component_id": cid, **kernel.mesh(s, 0.2)}
-              for n, (s, c, cid) in components.items()]
-    for item in items:
-        if item["name"] in moves:
-            item["motion"] = moves[item["name"]]
+    printed, components, design, _, moves = build(directory, key)
     target = directory / f"mesh-{key}.json"
-    temp = target.with_suffix(".tmp")
-    temp.write_text(json.dumps({"items": items}), encoding="utf-8")
-    temp.replace(target)
+    if design is not None:
+        display.write_design_mesh(target, design)
+    else:
+        display.write_mesh(target, printed, components, moves, {})
 
 
 def export(directory: Path, key: str) -> None:

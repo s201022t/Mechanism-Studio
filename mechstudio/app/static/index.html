@@ -12,6 +12,8 @@
 <header>
   <strong>Mechanism Studio</strong>
   <label>対象 <select id="example"></select></label>
+  <button id="undo" title="元に戻す (Ctrl+Z)" disabled>↶</button>
+  <button id="redo" title="やり直す (Ctrl+Y)" disabled>↷</button>
   <button id="start" class="primary">▶ 開始</button>
   <button id="pause" disabled>一時停止</button>
   <button id="stop" disabled>停止</button>
@@ -42,6 +44,7 @@
     <div id="viewtools" role="group" aria-label="表示の道具">
       <label>断面 <select id="section-axis"><option value="">なし</option><option value="x">X</option><option value="y">Y</option><option value="z">Z</option></select></label>
       <input id="section-at" type="range" min="0" max="1000" value="500" disabled aria-label="断面の位置">
+      <label>分解 <input id="explode" type="range" min="0" max="100" value="0" aria-label="分解の量"></label>
       <button id="measure" aria-pressed="false">計測</button>
       <button id="play" disabled>▶ 動作</button>
       <output id="readout"></output>
@@ -77,10 +80,12 @@
     <button id="improve-start" class="primary">開始</button>
     <button id="improve-stop">停止</button>
     <button id="improve-reset">採用を取り消す</button>
+    <button id="improve-export">規則を書き出す</button>
+    <label class="filebutton">読み込む<input id="improve-import" type="file" accept=".json" hidden></label>
     <span class="spacer"></span>
     <button id="improve-close">閉じる</button>
   </div>
-  <p>固定した課題で設計規則を1つずつ変え、どの課題も悪化せず改善がある変更だけを採用します。検査の基準値は変更しません。</p>
+  <p>学習用の課題で設計規則を1つずつ変え、どれも悪化せず改善がある変更だけを採用します。別の評価用の条件で悪化した変更は取り消します。検査の基準値は変更しません。</p>
   <div id="improve-body"></div>
 </dialog>
 <footer><progress id="progress" value="0" max="1"></progress><span id="status">準備完了</span></footer>

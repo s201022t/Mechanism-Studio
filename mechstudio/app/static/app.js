@@ -112,6 +112,7 @@ function showMesh(data) {
     mesh.userData.group = item.group === 'printed' ? '印刷部品' : (item.name.startsWith('tire') ? 'タイヤ' : '購入部品');
     mesh.visible = !hidden.has(mesh.userData.group) && !hiddenParts.has(mesh.name);
     mesh.userData.motion = item.motion;
+    mesh.userData.explode = item.explode;
     model.add(mesh);
   }
   $('visibility').replaceChildren(...[...new Set(model.children.map((m) => m.userData.group))].map((group) => {
@@ -170,6 +171,13 @@ function renderForm() {
     return el('label', { className: 'row' }, el('span', { textContent: label }), input);
   });
   if (request.kind === 'base') {
+    const priority = el('select', {}, ...[['size', '小型(短さ)優先'], ['parts', '部品数の少なさ優先']].map(([v, t]) => el('option', { value: v, textContent: t })));
+    priority.value = request.priority ?? 'size';
+    priority.onchange = () => { request.priority = priority.value; };
+    rows.push(el('label', { className: 'row' }, el('span', { textContent: '優先' }), priority));
+    const all = el('input', { type: 'checkbox', checked: request.search === 'exhaustive', title: '最良になり得ない配置も生成して比較候補を増やします(時間がかかります)' });
+    all.onchange = () => { if (all.checked) request.search = 'exhaustive'; else delete request.search; };
+    rows.push(el('label', { className: 'row', title: all.title }, el('span', { textContent: '全配置を調べる' }), all));
     const select = el('select', {}, ...[['preferred', '対称優先'], ['strict', '完全対称'], ['free', '自由']].map(([v, t]) => el('option', { value: v, textContent: t })));
     select.value = request.symmetry;
     select.onchange = () => { request.symmetry = select.value; };
@@ -250,7 +258,10 @@ function badge(text, kind) {
   $('approval').className = `badge ${kind}`;
 }
 
-const rank = (r) => [r.report.geometric_fail_count, r.metrics.part_count, r.metrics.size_mm[1], r.metrics.printed_volume_cm3];
+const rank = (r) => {
+  const size = [r.metrics.size_mm[1], r.metrics.part_count];
+  return [r.report.geometric_fail_count, ...(state.request?.priority === 'parts' ? size.reverse() : size), r.metrics.printed_volume_cm3];
+};
 
 function renderCandidates() {
   const usable = state.results.filter((r) => r.status === 'ok' && !r.duplicate_of)
@@ -281,9 +292,14 @@ function renderProblems() {
     el('p', { textContent: c.unverified_inputs.length ? `根拠が未確定: ${c.unverified_inputs.join(', ')}` : '' }),
     el('p', { textContent: c.measured != null ? `測定: ${JSON.stringify(c.measured)} / 要求: ${JSON.stringify(c.required)}` : '' }));
   const checks = result.report.checks;
-  const open = checks.filter((c) => c.status === 'FAIL' || c.status === 'UNKNOWN').sort((a, b) => a.status.localeCompare(b.status));
+  const fails = checks.filter((c) => c.status === 'FAIL');
+  const unknown = checks.filter((c) => c.status === 'UNKNOWN');
   const passed = checks.filter((c) => c.status === 'PASS');
-  $('problems').replaceChildren(...open.map(item), el('p', { textContent: `合格 ${passed.length}件: ${passed.map((c) => c.title).join(' / ')}` }));
+  const group = (title, children) => el('details', { className: 'group' }, el('summary', { textContent: title }), ...children);
+  $('problems').replaceChildren(
+    ...(fails.length ? fails.map(item) : [el('p', { textContent: '不合格はありません。' })]),
+    group(`未確定 ${unknown.length}件(実測や資料が必要)`, unknown.map(item)),
+    group(`合格 ${passed.length}件`, passed.map((c) => el('p', { textContent: c.title }))));
   if (result.report.approved_for_manufacturing) badge('製造承認可', 'good');
   else if (result.report.geometric_fail_count) badge(`不合格 ${result.report.geometric_fail_count}件 — 製造不可`, 'bad');
   else badge(`未確定 ${result.report.summary.UNKNOWN}件 — 製造承認は不可`, 'warn');
@@ -379,7 +395,48 @@ const examples = await (async () => {
 })();
 $('example').replaceChildren(...Object.entries(examples).map(([key, value]) => el('option', { value: key, textContent: value.name })));
 $('example').value = 'wro_two_wheel';
-const load = () => { request = structuredClone(examples[$('example').value]); renderForm(); };
+// ---- undo / redo of the conditions ----------------------------------------
+const past = [], future = [];
+let present = '';
+function remember() {
+  const now = JSON.stringify(request);
+  if (now === present) return;
+  if (present) past.push(present);
+  if (past.length > 100) past.shift();
+  present = now;
+  future.length = 0;
+  updateHistoryButtons();
+}
+function travel(from, to) {
+  if (!from.length) return;
+  to.push(present);
+  present = from.pop();
+  request = JSON.parse(present);
+  renderForm();
+  updateHistoryButtons();
+}
+function updateHistoryButtons() {
+  $('undo').disabled = !past.length;
+  $('redo').disabled = !future.length;
+}
+$('undo').onclick = () => travel(past, future);
+$('redo').onclick = () => travel(future, past);
+document.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.target.matches('input[type=text], textarea') || document.querySelector('dialog[open]')) return;
+  const key = e.key.toLowerCase();
+  if (key === 'z' && !e.shiftKey) { e.preventDefault(); travel(past, future); }
+  else if (key === 'y' || (key === 'z' && e.shiftKey)) { e.preventDefault(); travel(future, past); }
+});
+// the form handlers update the request first; these run as the event bubbles up
+$('tree').addEventListener('change', remember);
+$('tree').addEventListener('click', (e) => e.target.closest('button') && queueMicrotask(remember));
+const load = () => {
+  request = structuredClone(examples[$('example').value]);
+  renderForm();
+  past.length = future.length = 0;
+  present = JSON.stringify(request);
+  updateHistoryButtons();
+};
 $('example').onchange = load;
 initLibrary({
   api, el,
@@ -394,6 +451,7 @@ initLibrary({
     const entry = request.components.find((c) => c.id === id);
     if (entry) entry.count += 1; else request.components.push({ id, count: 1, added: true });
     renderForm();
+    remember();
     return true;
   },
 });

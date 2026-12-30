@@ -18,20 +18,20 @@ STAGE = 7            # the finished unit goes on after the base is assembled
 SAMPLES = 8          # poses kept as obstacles for the rest of the robot
 
 
-@lru_cache(maxsize=4)
-def _generate(payload: str, library_key: int):
-    return arm.generate(json.loads(payload), _LIBRARIES[library_key])
+@lru_cache(maxsize=8)
+def _generate(payload: str, library_key: int, check: bool):
+    return arm.generate(json.loads(payload), _LIBRARIES[library_key], check)
 
 
 _LIBRARIES: dict[int, dict] = {}
 
 
 class Unit:
-    def __init__(self, request: dict, library: dict):
+    def __init__(self, request: dict, library: dict, check: bool = False):
         wanted = dict(request["arm"])
         wanted["overrides"] = {**request.get("overrides", {}), **wanted.get("overrides", {})}
         _LIBRARIES[id(library)] = library
-        self.stage = _generate(json.dumps(wanted, sort_keys=True), id(library))
+        self.stage = _generate(json.dumps(wanted, sort_keys=True), id(library), check)
         built = self.stage.get("design")
         if built is None:
             raise DesignError(f"the arm has no mount: {wanted.get('servo')}.shaft_offset is unknown",
@@ -67,7 +67,7 @@ class Unit:
                  plate_top: float, ground_clearance: float) -> "Unit":
         """The same arm, lengthened so that its working end passes the front of the base."""
         if self.lift:
-            return self
+            return Unit(request, library, check=True)
         facts = self.built.facts
         dy = centre_y - (self.plate[1] + self.plate[3]) / 2
         wanted = dict(request["arm"])
@@ -83,7 +83,7 @@ class Unit:
         elif self.turn != 180 and "reach_mm" not in wanted:
             tip = facts["rack_ends"][1] + travel if self.kind == "rack" else -facts["rack_ends"][0]
             wanted["reach_mm"] = round(max(0.0, front_y + 10.0 - dy - tip), 1)
-        return Unit({**request, "arm": wanted}, library)
+        return Unit({**request, "arm": wanted}, library, check=True)
 
     def poses(self):
         """(name, shape) of the moving parts at samples over the whole travel."""

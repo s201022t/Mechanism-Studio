@@ -16,6 +16,7 @@ from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePoly
                                 BRepBuilderAPI_MakeVertex,
                                 BRepBuilderAPI_Transform)
 from OCP.BRepCheck import BRepCheck_Analyzer
+from OCP.BRepClass3d import BRepClass3d_SolidClassifier
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepGProp import BRepGProp
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
@@ -28,7 +29,7 @@ from OCP.Interface import Interface_Static
 from OCP.Message import Message, Message_Printer
 from OCP.STEPControl import STEPControl_Reader, STEPControl_StepModelType, STEPControl_Writer
 from OCP.StlAPI import StlAPI_Writer
-from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED, TopAbs_SOLID
+from OCP.TopAbs import TopAbs_FACE, TopAbs_IN, TopAbs_REVERSED, TopAbs_SOLID
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Shape
@@ -198,12 +199,46 @@ def is_valid(shape: TopoDS_Shape) -> bool:
     return BRepCheck_Analyzer(shape).IsValid()
 
 
+_FACE_BOXES: dict[int, tuple] = {}
+
+
+def _face_in_box(shape: TopoDS_Shape, lo: Vec, hi: Vec) -> bool:
+    """Whether any face may pass through the open box. Errs towards True."""
+    known = _FACE_BOXES.get(id(shape))
+    if known is None or known[0] is not shape:
+        if len(_FACE_BOXES) > 4000:
+            _FACE_BOXES.clear()
+        found = []
+        for face in faces(shape):
+            box_ = Bnd_Box()
+            BRepBndLib.Add_s(face, box_, False)
+            a, b = box_.CornerMin(), box_.CornerMax()
+            found.append((a.X(), a.Y(), a.Z(), b.X(), b.Y(), b.Z()))
+        known = _FACE_BOXES[id(shape)] = (shape, found)
+    x0, y0, z0, x1, y1, z1 = lo[0] + 1e-6, lo[1] + 1e-6, lo[2] + 1e-6, hi[0] - 1e-6, hi[1] - 1e-6, hi[2] - 1e-6
+    return any(f[3] > x0 and f[0] < x1 and f[4] > y0 and f[1] < y1 and f[5] > z0 and f[2] < z1 for f in known[1])
+
+
+def _inside(shape: TopoDS_Shape, point: Vec) -> bool:
+    for solid in solids(shape):
+        probe = BRepClass3d_SolidClassifier(solid, gp_Pnt(*point), 1e-7)
+        if probe.State() == TopAbs_IN:
+            return True
+    return False
+
+
 def interference_volume(a: TopoDS_Shape, b: TopoDS_Shape) -> float:
     """Volume shared by two solids; 0.0 when they only touch or are apart."""
     lo_a, hi_a = bbox(a)
     lo_b, hi_b = bbox(b)
     if any(hi_a[i] <= lo_b[i] or hi_b[i] <= lo_a[i] for i in range(3)):
         return 0.0
+    # Exact shortcut: when no face of one shape enters the box of the other, that
+    # box is wholly inside or wholly outside it, and one point decides which.
+    for inner, outer, lo, hi in ((a, b, lo_a, hi_a), (b, a, lo_b, hi_b)):
+        if not _face_in_box(outer, lo, hi):
+            centre = tuple((lo[i] + hi[i]) / 2 for i in range(3))
+            return volume(inner) if _inside(outer, centre) else 0.0
     shared = common(a, b)
     return sum(volume(s) for s in solids(shared))
 

@@ -49,3 +49,4 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #viewtools button[aria-pressed=true]{background:var(--accent);color:#fff}
 #readout{background:#fff;border-radius:4px;padding:2px 6px}#readout:empty{display:none}
 button.link{border:0;background:none;padding:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.group{margin:6px 0}.group>summary{cursor:pointer;color:var(--muted)}

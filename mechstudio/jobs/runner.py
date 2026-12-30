@@ -13,7 +13,7 @@ from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from pathlib import Path
 
 from ..cad import kernel
-from ..design import arm, base, search
+from ..design import arm, base, display, search
 from ..design.params import DesignError
 from ..library.store import load_library
 
@@ -41,9 +41,16 @@ def default_workers() -> int:
     return max(1, min(3, (os.cpu_count() or 2) - 1))
 
 
-def _evaluate(request: dict, library: dict, layout: dict) -> dict:
-    """Worker entry point: CAD shapes stay in the worker, only results return."""
-    return search.evaluate(request, library, layout)[0]
+def _evaluate(request: dict, library: dict, layout: dict, directory: Path) -> dict:
+    """Worker entry point: CAD shapes stay in the worker, only results return.
+
+    The display mesh is written while the design is in memory, so that showing a
+    candidate does not have to generate it again.
+    """
+    result, design = search.evaluate(request, library, layout)
+    if design is not None:
+        display.write_design_mesh(directory / f"mesh-{result['key']}.json", design)
+    return result
 
 
 def run_arm_job(request: dict, directory: Path, library: dict) -> dict:
@@ -95,7 +102,7 @@ def run_job(request: dict, directory: Path, *, time_limit: float = 600, max_cand
     def snapshot(status: str, message: str) -> None:
         ordered = [results[k] for k in (search.candidate_key(request, l) for l in layouts) if k in results]
         usable = sorted((r for r in ordered if r.get("status") == "ok" and not r.get("duplicate_of")),
-                        key=search.score)
+                        key=rank)
         state.update(status=status, message=message, results=ordered, done=len(ordered),
                      best=usable[0]["key"] if usable else None,
                      elapsed_s=round(time.monotonic() - started, 1))
@@ -103,6 +110,51 @@ def run_job(request: dict, directory: Path, *, time_limit: float = 600, max_cand
 
     status, message = "completed", ""
     pending = [l for l in layouts if search.candidate_key(request, l) not in results]
+    # Arithmetic screening first: impossible layouts cost nothing, and the most compact
+    # ones are built first so that a good design appears early.
+    exhaustive = request.get("search") == "exhaustive"
+    bounds: dict[str, dict] = {}
+    for layout in list(pending):
+        key = search.candidate_key(request, layout)
+        found = search.plan(request, library, layout)
+        if found.pop("ok"):
+            bounds[key] = found
+            continue
+        results[key] = found
+        pending.remove(layout)
+        if found.get("kind") == "missing_input":
+            status, message = "needs_input", found["message"]
+            pending.clear()
+            break
+    priority = request.get("priority", "size")
+
+    def likely(layout: dict) -> tuple:
+        bound = bounds[search.candidate_key(request, layout)]
+        order = (bound["length"], bound["extra_parts"])
+        # probably unbalanced ones are tried later, so that a sound design shows up sooner
+        return (not bound.get("balanced", True), *(order if priority == "size" else order[::-1]))
+
+    pending.sort(key=likely)
+
+    def rank(result: dict) -> tuple:
+        return search.score(result, priority)
+
+    def prune() -> None:
+        """Drop layouts that cannot rank above the best clean design found so far."""
+        if exhaustive:
+            return
+        clean = [r for r in results.values() if r.get("status") == "ok" and r["report"]["geometric_fail_count"] == 0]
+        if not clean:
+            return
+        best = min(clean, key=rank)
+        constant = best["metrics"]["part_count"] - best["extra_parts"]
+        for layout in list(pending):
+            key = search.candidate_key(request, layout)
+            if search.cannot_beat(bounds[key], best, constant, priority):
+                pending.remove(layout)
+                results[key] = {"key": key, "layout": layout, "status": "skipped", "kind": "not_competitive",
+                                "message": "最良候補より長くなるか部品が増えるため生成していません", "missing": []}
+
     workers = workers or default_workers()
     running: dict = {}
     pool = ProcessPoolExecutor(max_workers=workers) if pending else None
@@ -119,7 +171,7 @@ def run_job(request: dict, directory: Path, *, time_limit: float = 600, max_cand
                 pending.clear()          # finish what is running, start nothing new
             while pending and len(running) < workers and control != "pause":
                 layout = pending.pop(0)
-                running[pool.submit(_evaluate, request, library, layout)] = layout
+                running[pool.submit(_evaluate, request, library, layout, directory)] = layout
             if not running:
                 if pending:
                     snapshot("paused", "一時停止中")
@@ -129,6 +181,7 @@ def run_job(request: dict, directory: Path, *, time_limit: float = 600, max_cand
             for future in finished:
                 layout = running.pop(future)
                 result = future.result()
+                result["extra_parts"] = bounds[result["key"]]["extra_parts"]
                 results[result["key"]] = result
                 log(f"[{len(results)}/{len(layouts)}] {layout} -> {result['status']}"
                     + (f" geomFAIL={result['report']['geometric_fail_count']}" if result["status"] == "ok"
@@ -136,6 +189,7 @@ def run_job(request: dict, directory: Path, *, time_limit: float = 600, max_cand
                 if result.get("kind") == "missing_input":
                     status, message = "needs_input", result["message"]
                     pending.clear()
+                prune()
                 snapshot("running", "探索中")
     finally:
         if pool:

@@ -213,8 +213,12 @@ def _motor_shape(p: Params, motor: str, face_x: float, side: float, axis_z: floa
     return kernel.fuse([body, boss, shaft])
 
 
-def generate(request: dict, library: dict[str, Component], layout: dict) -> Design:
-    """Build one candidate for a layout. Raises DesignError when impossible."""
+def generate(request: dict, library: dict[str, Component], layout: dict, plan_only: bool = False):
+    """Build one candidate for a layout. Raises DesignError when impossible.
+
+    ``plan_only`` stops after the arithmetic placement and returns lower bounds
+    for the outline and the number of plate pieces, without building solids.
+    """
     p = make_params(request, library)
     roles = selection(request, p)
     r = p.rules
@@ -465,6 +469,25 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
 
     y_front = ends["front"] + r["edge_margin"]
     y_rear = -(ends["rear"] + r["edge_margin"])
+    if plan_only:
+        extra = 1 if deck else 0
+        if request.get("printer"):
+            limit_x, limit_y = (p.get(request["printer"], f"build_{n}") for n in "xy")
+            p.require_complete()
+            length, width = y_front - y_rear, 2 * half_w
+            if (length > limit_y) != (width > limit_x):          # oversize both ways is never split
+                long_, limit = (length, limit_y) if length > limit_y else (width, limit_x)
+                extra += 1 if long_ <= 2 * limit - r["split_lap"] else 2
+        # a rough centre of mass from the boxes: only used to decide what to try first
+        weights = [(item.size[0] * item.size[1] * item.size[2] * (0.2 if item.role == "arm" else 1.0), y)
+                   for item, _, y in placed]
+        weights += [(item.size[0] * item.size[1] * item.size[2], y) for item, _, y in sensor_places]
+        weights += [(caster_d * caster_d * caster_h * 0.6, caster_y), (2 * body_d * body_d * motor_len * 0.8, 0.0)]
+        if deck:
+            weights.append((controller_item.size[0] * controller_item.size[1] * controller_item.size[2], 0.0))
+        cy = sum(w * y for w, y in weights) / sum(w for w, _ in weights)
+        balanced = min(0.0, caster_y) <= cy <= max(0.0, caster_y)
+        return {"length": y_front - y_rear, "extra_parts": extra, "balanced": balanced}
     if unit:                # now that the front edge is known, lengthen the arm to work beyond it
         unit = unit.reaching(request, library, arm_at[1], y_front, plate_top, r["min_ground_clearance"])
 

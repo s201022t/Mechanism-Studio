@@ -1,9 +1,12 @@
 """Unattended improvement of design choices, gated by regression.
 
-Fixed benchmark requests are designed with variations of the generator's own
-rules. A variation is adopted only if no benchmark gets worse and at least one
-gets better, as judged by the unchanged independent checks. Rules that the
-checks themselves use (clearances, wall, engagement, tool size) are locked.
+Fixed training requests are designed with variations of the generator's own
+rules. A variation is adopted only if no training benchmark gets worse and at
+least one gets better, as judged by the unchanged independent checks. Separate
+evaluation requests, never used to choose, then confirm the result: if they get
+worse the latest adoptions are rolled back. Rules that the checks themselves use
+(clearances, wall, engagement, tool size) are locked. This is a bounded search
+over design rules, not machine learning.
 
     python -m mechstudio.jobs.improve <state_dir> [--minutes 60]
 """
@@ -14,6 +17,7 @@ import os
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 
 from ..design import base, search
@@ -40,8 +44,24 @@ BENCHMARKS = (
 )
 
 
+# Never used to choose a change: only to confirm that a gain holds on other requests.
+# (name, example, changes to the request, indices into base.layouts())
+HOLDOUT = (
+    ("eval-wide", "wro_two_wheel", {"track_mm": 186, "line_sensor_pitch_mm": 30}, (1, 17, 41)),
+    ("eval-m3-strict", "wro_two_wheel", {"extension_standard": "m3", "symmetry": "strict"}, (0, 16, 40)),
+    ("eval-arm-rack", "wro_with_gripper", {"arm.mechanism": "rack"}, (17, 19)),
+)
+
+
 def state_dir() -> Path:
     return Path(os.environ.get("MECHSTUDIO_TUNING_DIR") or ROOT / "out" / "tuning")
+
+
+def valid_rules(stored) -> dict:
+    """Only tunable names with listed values are honoured, wherever the rules came from."""
+    if not isinstance(stored, dict):
+        return {}
+    return {k: v for k, v in stored.items() if k in TUNABLE and v in TUNABLE[k]}
 
 
 def adopted_rules(directory: Path | None = None) -> dict:
@@ -50,7 +70,21 @@ def adopted_rules(directory: Path | None = None) -> dict:
         stored = json.loads(((directory or state_dir()) / "adopted.json").read_text(encoding="utf-8"))
     except (FileNotFoundError, json.JSONDecodeError):
         return {}
-    return {k: v for k, v in stored.items() if k in TUNABLE and v in TUNABLE[k]}
+    return valid_rules(stored)
+
+
+def holdout() -> list[tuple[str, dict, list[dict]]]:
+    layouts, found = base.layouts(), []
+    for name, example, changes, chosen in HOLDOUT:
+        request = json.loads((ROOT / "examples" / f"{example}.json").read_text(encoding="utf-8"))
+        for key, value in changes.items():
+            if key.startswith("arm."):
+                request["arm"][key[4:]] = value
+                request["arm"].pop("object", None)
+            else:
+                request[key] = value
+        found.append((name, request, [layouts[i] for i in chosen]))
+    return found
 
 
 def benchmarks() -> list[tuple[str, dict, list[dict]]]:
@@ -64,7 +98,9 @@ def summarise(results: list[dict]) -> dict:
     ok = [r for r in results if r.get("status") == "ok"]
     clean = sum(1 for r in ok if r["report"]["geometric_fail_count"] == 0)
     best = min(ok, key=search.score) if ok else None
-    return {"clean": clean, "solved": len(ok), "best": list(search.score(best)) if best else None}
+    seconds = [r["seconds"] for r in ok if "seconds" in r]
+    return {"clean": clean, "solved": len(ok), "best": list(search.score(best)) if best else None,
+            "tried": len(results), "seconds": round(sum(seconds) / len(seconds), 1) if seconds else None}
 
 
 def _rank(summary: dict) -> tuple:
@@ -72,9 +108,9 @@ def _rank(summary: dict) -> tuple:
     best = summary["best"]
     if best is None:
         return (1,)
-    fails, parts, length, volume, cable = best
+    fails, length, parts, volume, cable = best
     # small numeric noise must not count as progress
-    return (0, fails, -summary["clean"], parts, round(length), round(volume), round(cable / 10))
+    return (0, fails, -summary["clean"], round(length), parts, round(volume), round(cable / 10))
 
 
 def compare(current: dict, candidate: dict) -> tuple[bool, str]:
@@ -90,7 +126,10 @@ def compare(current: dict, candidate: dict) -> tuple[bool, str]:
 
 
 def _evaluate_one(request: dict, layout: dict) -> dict:
-    return search.evaluate(request, load_library(), layout)[0]
+    started = time.monotonic()
+    result = search.evaluate(request, load_library(), layout)[0]
+    result["seconds"] = round(time.monotonic() - started, 1)
+    return result
 
 
 class Evaluator:
@@ -110,9 +149,9 @@ class Evaluator:
             self.pool.shutdown(cancel_futures=True)
             self.pool = None
 
-    def __call__(self, rules: dict, should_stop) -> dict | None:
+    def __call__(self, rules: dict, should_stop, suite=benchmarks) -> dict | None:
         jobs, wanted = {}, []
-        for name, request, layouts in benchmarks():
+        for name, request, layouts in suite():
             merged = {**request, "rules": {**request.get("rules", {}), **rules}}
             for layout in layouts:
                 key = f"{self.code}:{search.candidate_key(merged, layout)}"
@@ -120,17 +159,22 @@ class Evaluator:
                 if key not in self.cache:
                     jobs[key] = (merged, layout)
         if jobs:
-            self.pool = self.pool or ProcessPoolExecutor(max_workers=self.workers)
+            # workers are replaced now and then, so a long run cannot accumulate kernel memory
+            self.pool = self.pool or ProcessPoolExecutor(max_workers=self.workers, max_tasks_per_child=12)
             futures = {self.pool.submit(_evaluate_one, *job): key for key, job in jobs.items()}
             for future in as_completed(futures):
-                result = future.result()
+                try:
+                    result = future.result()
+                except BrokenProcessPool:       # a crashed worker: say so, start afresh next time
+                    self.close()
+                    raise
                 result.pop("facts", None)
                 self.cache[futures[future]] = result
                 _write(self.path, self.cache)
                 if should_stop():
                     self.close()
                     return None
-        return {name: summarise([self.cache[k] for n, k in wanted if n == name]) for name, _, _ in benchmarks()}
+        return {name: summarise([self.cache[k] for n, k in wanted if n == name]) for name, _, _ in suite()}
 
 
 def _code_stamp() -> str:
@@ -144,12 +188,38 @@ def _code_stamp() -> str:
     return digest.hexdigest()[:8]
 
 
-def run(directory: Path, minutes: float = 60.0, evaluate=None) -> dict:
+def confirm(adopted: dict, order: list, evaluate, evaluate_holdout, should_stop, history) -> tuple[dict, dict | None]:
+    """Check the adopted rules on unseen requests; undo the latest changes until none is worse.
+
+    Returns (rules kept, comparison of default and kept rules or None if stopped).
+    """
+    reference = evaluate_holdout({}, should_stop)
+    kept, order = dict(adopted), list(order)
+    while reference is not None:
+        measured = evaluate_holdout(kept, should_stop)
+        if measured is None:
+            break
+        worse = [n for n in reference if measured[n]["solved"] < reference[n]["solved"]
+                 or measured[n]["clean"] < reference[n]["clean"] or _rank(measured[n]) > _rank(reference[n])]
+        if not worse or not kept:
+            return kept, {"default": reference, "adopted": measured, "worse": worse}
+        name = order.pop() if order else next(reversed(kept))
+        previous = kept.pop(name, None)
+        history.append({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "rule": name, "from": previous,
+                        "to": DEFAULT_RULES[name], "adopted": False,
+                        "reason": "評価用の条件で悪化したため取り消し: " + ", ".join(worse)})
+    return kept, None
+
+
+def run(directory: Path, minutes: float = 60.0, evaluate=None, evaluate_holdout=None) -> dict:
     """Greedy one-rule-at-a-time search until nothing improves, time or stop."""
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "control").unlink(missing_ok=True)
     evaluate = evaluate or Evaluator(directory)
+    if evaluate_holdout is None and isinstance(evaluate, Evaluator):
+        def evaluate_holdout(rules, stop):
+            return evaluate(rules, stop, suite=holdout)
     started = time.monotonic()
     try:
         history = json.loads((directory / "state.json").read_text(encoding="utf-8"))["history"]
@@ -193,6 +263,15 @@ def run(directory: Path, minutes: float = 60.0, evaluate=None) -> dict:
                 save("running", state["message"])
         if should_stop():
             break
+    if evaluate_holdout and adopted and not should_stop():
+        save("running", "評価用の条件で確認中")
+        order = [h["rule"] for h in history if h.get("adopted") and h["rule"] in adopted]
+        kept, evaluation = confirm(adopted, order, evaluate, evaluate_holdout, should_stop, history)
+        if evaluation is not None:
+            adopted.clear()
+            adopted.update(kept)
+            state["evaluation"] = evaluation
+            _write(directory / "adopted.json", adopted)
     if isinstance(evaluate, Evaluator):
         evaluate.close()
     if read_control(directory) == "stop":

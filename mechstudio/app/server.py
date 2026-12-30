@@ -132,6 +132,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(jobs)
         if parts == ["api", "improve"]:
             return self._json(improve_state())
+        if parts == ["api", "improve", "export"]:
+            return self._json({"format": "mechanism-studio-rules", "version": 1,
+                               "rules": improve.adopted_rules()})
         directory = self._job_dir(parts)
         if directory is None:
             return self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
@@ -256,6 +259,14 @@ class Handler(BaseHTTPRequestHandler):
                          "--minutes", str(minutes)], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
         elif action == "stop":
             (directory / "control").write_text("stop", encoding="utf-8")
+        elif action == "import":
+            if alive:
+                return self._json({"error": "実行中は読み込めません"}, HTTPStatus.BAD_REQUEST)
+            given = body.get("rules")
+            rules = improve.valid_rules(given)
+            if not isinstance(given, dict) or len(rules) != len(given):
+                return self._json({"error": "規則ファイルに、許可されていない規則か値があります"}, HTTPStatus.BAD_REQUEST)
+            (directory / "adopted.json").write_text(json.dumps(rules), encoding="utf-8")
         elif action == "reset":
             if alive:
                 return self._json({"error": "実行中はリセットできません"}, HTTPStatus.BAD_REQUEST)

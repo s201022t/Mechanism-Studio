@@ -82,16 +82,28 @@ export function initTools({ THREE, renderer, scene, camera, controls, model, can
     }
   }
 
+  // each part moves back along the path it was assembled on
+  function explode() {
+    const t = Number($('explode').value) / 100;
+    for (const mesh of model.children) {
+      mesh.position.fromArray(mesh.userData.explode ?? [0, 0, 0]).multiplyScalar(t);
+      mesh.quaternion.identity();
+      mesh.updateMatrixWorld();
+    }
+    render();
+  }
+
   function stop() {
     cancelAnimationFrame(playing);
     playing = 0;
     $('play').textContent = '▶ 動作';
-    for (const mesh of model.children) { mesh.position.set(0, 0, 0); mesh.quaternion.identity(); mesh.updateMatrixWorld(); }
-    render();
+    explode();
   }
 
   $('play').onclick = () => {
     if (playing) return stop();
+    $('explode').value = 0;
+    explode();
     const started = performance.now();
     const step = (now) => {
       pose((1 - Math.cos((now - started) / 1200 * Math.PI)) / 2);
@@ -101,6 +113,7 @@ export function initTools({ THREE, renderer, scene, camera, controls, model, can
     playing = requestAnimationFrame(step);
     $('play').textContent = '■ 停止';
   };
+  $('explode').oninput = () => { if (playing) { stop(); } clearMarks(); explode(); };
   $('section-axis').onchange = section;
   $('section-at').oninput = section;
   $('measure').onclick = () => {
@@ -119,6 +132,7 @@ export function initTools({ THREE, renderer, scene, camera, controls, model, can
 
   return {
     shown() {                                   // a new model is on screen
+      $('explode').value = 0;
       stop();
       clearMarks();
       $('readout').textContent = '';

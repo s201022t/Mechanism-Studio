@@ -6,9 +6,9 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from ..cad import kernel
+from ..cad import kernel, printfiles
 from ..verify.base import verify
-from . import base
+from . import base, manual
 from .params import DesignError
 
 
@@ -36,11 +36,43 @@ def metrics(design: base.Design) -> dict:
     }
 
 
-def score(result: dict) -> tuple:
-    """Lower is better. Failures always outrank size and weight preferences."""
+def score(result: dict, priority: str = "size") -> tuple:
+    """Lower is better. Failures always outrank size and weight preferences.
+
+    ``size`` favours a shorter robot, ``parts`` favours fewer printed parts.
+    """
     report, m = result["report"], result["metrics"]
-    return (report["geometric_fail_count"], m["part_count"], m["size_mm"][1], m["printed_volume_cm3"],
-            m["cable_length_mm"])
+    first, second = m["size_mm"][1], m["part_count"]
+    if priority == "parts":
+        first, second = second, first
+    return (report["geometric_fail_count"], first, second, m["printed_volume_cm3"], m["cable_length_mm"])
+
+
+def plan(request: dict, library: dict, layout: dict) -> dict:
+    """Arithmetic screening of a layout: either lower bounds or the reason it is impossible."""
+    try:
+        return {"ok": True, **base.generate(request, library, layout, plan_only=True)}
+    except DesignError as error:
+        return {"ok": False, "key": candidate_key(request, layout), "layout": layout, "status": "rejected",
+                "kind": error.kind, "message": str(error), "missing": error.missing}
+    except kernel.CadError as error:
+        return {"ok": False, "key": candidate_key(request, layout), "layout": layout, "status": "error",
+                "kind": "geometry", "message": str(error), "missing": []}
+
+
+def cannot_beat(bound: dict, best: dict, constant: int, priority: str = "size") -> bool:
+    """True when a layout with these lower bounds can never rank above ``best``.
+
+    Only used when ``best`` has no geometric failure: ranking is then decided by
+    length and part count, and both bounds are never above the real values.
+    ``constant`` is the number of printed parts that every layout shares.
+    """
+    parts, length = constant + bound["extra_parts"], round(bound["length"], 1)
+    found = (best["metrics"]["size_mm"][1], best["metrics"]["part_count"])
+    bounds = (length - 0.05, parts)
+    if priority == "parts":
+        found, bounds = found[::-1], bounds[::-1]
+    return bounds > found
 
 
 def evaluate(request: dict, library: dict, layout: dict) -> tuple[dict, base.Design | None]:
@@ -68,7 +100,8 @@ def remove_previous_export(out) -> None:
     except (FileNotFoundError, json.JSONDecodeError):
         return
     for name in listed:
-        if isinstance(name, str) and name == Path(name).name and Path(name).suffix in (".step", ".stl"):
+        if isinstance(name, str) and name == Path(name).name and (Path(name).suffix in (".step", ".stl")
+                                                                  or name in ("plate.3mf", "assembly.md")):
             (out / name).unlink(missing_ok=True)
 
 
@@ -82,6 +115,11 @@ def export(design: base.Design, result: dict, directory) -> list[str]:
         kernel.write_step(shape, out / f"{name}.step")
         kernel.write_stl(shape, out / f"{name}.stl")
         written += [f"{name}.step", f"{name}.stl"]
+    printfiles.write_3mf(design.printed, out / "plate.3mf")
+    (out / "assembly.md").write_text(manual.assembly_manual(design, design.request.get("name", "")), encoding="utf-8")
+    written += ["plate.3mf", "assembly.md"]
+    (out / "export_check.json").write_text(json.dumps(check_export(design.printed, out), ensure_ascii=False, indent=1),
+                                           encoding="utf-8")
     bom: dict[str, int] = {}
     for inst in design.instances:
         bom[inst.component_id] = bom.get(inst.component_id, 0) + 1
@@ -94,7 +132,28 @@ def export(design: base.Design, result: dict, directory) -> list[str]:
     (out / "report.json").write_text(json.dumps(
         {"request": design.request, "result": result, "inputs_used": design.params.used, "files": written},
         ensure_ascii=False, indent=1), encoding="utf-8")
-    return written + ["bom.csv", "report.json"]
+    return written + ["bom.csv", "report.json", "export_check.json"]
+
+
+def check_export(printed: dict, out: Path) -> dict:
+    """Read every file back: STEP keeps the volume, STL and 3MF are closed and close to it."""
+    meshes = printfiles.read_3mf(out / "plate.3mf")
+    parts, problems = {}, []
+    for name, shape in printed.items():
+        volume = kernel.volume(shape)
+        step = kernel.volume(kernel.read_step(out / f"{name}.step"))
+        stl = printfiles.inspect(*printfiles.read_stl(out / f"{name}.stl"))
+        three = printfiles.inspect(*meshes[name]) if name in meshes else None
+        entry = {"volume_mm3": round(volume, 2), "step_error": round(abs(step - volume) / volume, 6),
+                 "stl_error": round(abs(stl["volume"] - volume) / volume, 5), "stl_open_edges": stl["open_edges"],
+                 "3mf_error": round(abs(three["volume"] - volume) / volume, 5) if three else None,
+                 "3mf_open_edges": three["open_edges"] if three else None,
+                 "size_mm": [round(v, 2) for v in kernel.size(shape)]}
+        parts[name] = entry
+        if entry["step_error"] > 1e-5 or entry["stl_error"] > 0.01 or entry["stl_open_edges"] \
+                or three is None or entry["3mf_error"] > 0.01 or entry["3mf_open_edges"]:
+            problems.append(name)
+    return {"passed": not problems, "problems": problems, "parts": parts}
 
 
 def export_mechanism(stage: dict, request: dict, result: dict, directory) -> list[str]:
@@ -106,5 +165,6 @@ def export_mechanism(stage: dict, request: dict, result: dict, directory) -> lis
         printed=stage["printed"], request=request, params=stage["params"],
         instances=built.instances if built else
         [SimpleNamespace(component_id=request["servo"])],
-        fasteners=stage["fasteners"], purchased=built.purchased if built else {})
+        fasteners=stage["fasteners"], purchased=built.purchased if built else {},
+        part_info=built.part_info if built else {})
     return export(design, result, directory)

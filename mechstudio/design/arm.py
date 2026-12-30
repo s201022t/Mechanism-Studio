@@ -76,7 +76,7 @@ def _speed(report, p, servo: str, degrees: float, limit) -> None:
                inputs=p.evidence(f"{servo}.speed_s_per_60"))
 
 
-def generate_lift(request: dict, library: dict) -> dict:
+def generate_lift(request: dict, library: dict, check: bool = True) -> dict:
     """Parallel four-bar lift: build it and verify it through its whole swing."""
     p, rules = make_rules_only(request, library, ARM_RULES)
     servo, lift, load = request.get("servo"), request.get("lift_mm"), request.get("load_n")
@@ -110,44 +110,49 @@ def generate_lift(request: dict, library: dict) -> dict:
                    inputs=p.evidence(f"{servo}.torque", "rule:gear_efficiency"))
 
     _speed(report, p, servo, 2 * swing, request.get("max_time_s"))
-    rules_shapes = {f.name: f.shape(rules) for f in built.fasteners}
-    static = [printed["frame"], printed["servo_clamp"], built.instances[0].shape]
-    static += [s for n, s in rules_shapes.items() if not n.startswith("coupler:")]
-    worst = 0.0
-    steps = max(18, int(2 * swing / 5) + 1)
-    for _, moved in link.poses(built, swing, steps):
-        names = list(moved)
-        for name, shape in moved.items():
-            for other in static:
-                if name in ("crank", "upper_link") and other is rules_shapes.get("upper_link:screw_1"):
-                    continue          # the pivot screw sits inside its own link
-                worst = max(worst, kernel.interference_volume(shape, other))
-        for i, a in enumerate(names):
-            for b in names[i + 1:]:
-                pair = {a.split("_screw")[0], b.split("_screw")[0]}
-                if "coupler" in (a.split("_screw")[0], b.split("_screw")[0]) and (a + b).count("_screw_"):
-                    continue          # coupler screws thread into the link ends
-                worst = max(worst, kernel.interference_volume(moved[a], moved[b]))
-    report.add("motion_clearance", f"揺動全域{steps + 1}姿勢で可動部が干渉しない", worst < 0.05, "刻み点のみの検査",
-               measured=round(worst, 4), required=0, inputs=p.evidence(f"{servo}.height"))
-    report.add("horn_coupling", "サーボ出力軸とクランクの結合", Status.UNKNOWN, built.facts["horn_note"])
-    everything, _ = assembly.bodies_of(built)
-    assembly.check_retention(built, report, everything)
-    assembly.check_fasteners(built, report)
-    assembly.check_tool_access(built, report, everything)
-    assembly.check_insertion(built, report, everything)
-    report.add("joint_wear", "ネジを軸にした回転部の緩み・摩耗", Status.UNKNOWN, "実機未確認")
-    report.add("strength", "リンクと軸の強度", Status.UNKNOWN, "未解析")
+    if check:
+        rules_shapes = {f.name: f.shape(rules) for f in built.fasteners}
+        static = [printed["frame"], printed["servo_clamp"], built.instances[0].shape]
+        static += [s for n, s in rules_shapes.items() if not n.startswith("coupler:")]
+        worst = 0.0
+        steps = max(18, int(2 * swing / 5) + 1)
+        for _, moved in link.poses(built, swing, steps):
+            names = list(moved)
+            for name, shape in moved.items():
+                for other in static:
+                    if name in ("crank", "upper_link") and other is rules_shapes.get("upper_link:screw_1"):
+                        continue          # the pivot screw sits inside its own link
+                    worst = max(worst, kernel.interference_volume(shape, other))
+            for i, a in enumerate(names):
+                for b in names[i + 1:]:
+                    pair = {a.split("_screw")[0], b.split("_screw")[0]}
+                    if "coupler" in (a.split("_screw")[0], b.split("_screw")[0]) and (a + b).count("_screw_"):
+                        continue          # coupler screws thread into the link ends
+                    worst = max(worst, kernel.interference_volume(moved[a], moved[b]))
+        report.add("motion_clearance", f"揺動全域{steps + 1}姿勢で可動部が干渉しない", worst < 0.05, "刻み点のみの検査",
+                   measured=round(worst, 4), required=0, inputs=p.evidence(f"{servo}.height"))
+        report.add("horn_coupling", "サーボ出力軸とクランクの結合", Status.UNKNOWN, built.facts["horn_note"])
+        everything, _ = assembly.bodies_of(built)
+        assembly.check_retention(built, report, everything)
+        assembly.check_fasteners(built, report)
+        assembly.check_tool_access(built, report, everything)
+        assembly.check_insertion(built, report, everything)
+        report.add("joint_wear", "ネジを軸にした回転部の緩み・摩耗", Status.UNKNOWN, "実機未確認")
+        report.add("strength", "リンクと軸の強度", Status.UNKNOWN, "未解析")
 
     facts = dict(built.facts, swing_deg=round(swing, 2), lift_mm=round(reached, 2))
     return {"printed": printed, "components": {"servo": built.instances[0].shape}, "report": report,
             "facts": facts, "fasteners": built.fasteners, "design": built, "params": p}
 
 
-def generate(request: dict, library: dict) -> dict:
-    """Build the mechanism and verify it. Returns {printed, components, report, facts}."""
+def generate(request: dict, library: dict, check: bool = True) -> dict:
+    """Build the mechanism and verify it. Returns {printed, components, report, facts}.
+
+    ``check=False`` builds the shapes only, to measure the room an arm needs
+    before its final dimensions are known; such a result carries no verification.
+    """
     if request.get("mechanism") == "lift":
-        return generate_lift(request, library)
+        return generate_lift(request, library, check)
     p, rules = make_rules_only(request, library, ARM_RULES)
     servo = request.get("servo")
     stroke, load = request.get("stroke_mm"), request.get("load_n")
@@ -253,9 +258,10 @@ def generate(request: dict, library: dict) -> dict:
     broken = [n for n, s in printed.items() if len(kernel.solids(s)) != 1 or not kernel.is_valid(s)]
     report.add("solid_validity", "印刷部品が1つの有効なソリッドである", not broken, ", ".join(broken))
 
-    _sweep(report, p, servo, printed, components, built, used_stroke, rp, pitch)
+    if check:
+        _sweep(report, p, servo, printed, components, built, used_stroke, rp, pitch)
     report.add("undercut", "歯数がアンダーカット限界以上", teeth >= 17, measured=teeth, required=17, critical=False)
-    if built is not None:
+    if built is not None and check:
         report.add("horn_coupling", "サーボ出力軸とピニオンの結合", Status.UNKNOWN, built.facts["horn_note"])
         everything, _ = assembly.bodies_of(built)
         assembly.check_retention(built, report, everything)

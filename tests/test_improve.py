@@ -8,7 +8,7 @@ from mechstudio.jobs import improve
 
 
 def summary(clean=3, solved=6, length=200.0, fails=0):
-    return {"clean": clean, "solved": solved, "best": [fails, 18, length, 180.0, 900.0]}
+    return {"clean": clean, "solved": solved, "best": [fails, length, 18, 180.0, 900.0]}
 
 
 def test_locked_rules_are_not_tunable():
@@ -61,3 +61,19 @@ def test_stop_and_tampered_rules(tmp_path):
     assert improve.run(tmp_path, minutes=1, evaluate=stopping)["status"] == "stopped"
     (tmp_path / "adopted.json").write_text(json.dumps({"min_wall": 0.1, "split_lap": 1}), encoding="utf-8")
     assert improve.adopted_rules(tmp_path) == {}
+
+
+def test_a_gain_that_hurts_unseen_requests_is_rolled_back(tmp_path):
+    def unseen(rules, should_stop):
+        return {"eval": summary(length=210.0 if rules.get("split_lap") == 24.0 else 200.0)}
+
+    state = improve.run(tmp_path, minutes=1, evaluate=fake, evaluate_holdout=unseen)
+    assert state["adopted"] == {} and improve.adopted_rules(tmp_path) == {}
+    assert any("取り消し" in h["reason"] for h in state["history"])
+    assert not state["evaluation"]["worse"]
+
+
+def test_training_and_evaluation_requests_are_different():
+    train = {json.dumps(r, sort_keys=True) for _, r, _ in improve.benchmarks()}
+    held = {json.dumps(r, sort_keys=True) for _, r, _ in improve.holdout()}
+    assert held and not train & held
