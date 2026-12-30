@@ -260,7 +260,7 @@ function badge(text, kind) {
 
 const rank = (r) => {
   const size = [r.metrics.size_mm[1], r.metrics.part_count];
-  return [r.report.geometric_fail_count, ...(state.request?.priority === 'parts' ? size.reverse() : size), r.metrics.printed_volume_cm3];
+  return [r.report.geometric_fail_count, ...(state.request?.priority === 'parts' ? size.reverse() : size), r.metrics.unsupported_mm ?? 0, r.metrics.printed_volume_cm3];
 };
 
 // side by side numbers of the listed candidates; a row selects its candidate
@@ -270,6 +270,7 @@ function renderComparison(shown) {
     ['案', (r, i) => i + 1], ['長さ', (r) => r.metrics.size_mm[1]], ['高さ', (r) => r.metrics.size_mm[2]],
     ['点数', (r) => r.metrics.part_count], ['cm³', (r) => r.metrics.printed_volume_cm3],
     ['配線', (r) => (r.metrics.cable_length_mm ? Math.round(r.metrics.cable_length_mm) : '-')],
+    ['浮き', (r) => (r.metrics.unsupported_mm === undefined ? '-' : Math.round(r.metrics.unsupported_mm))],
     ['基板/電池', (r) => (r.layout.controller ? `${PLACE[r.layout.controller]}/${PLACE[r.layout.battery]}` : '-')],
   ];
   $('compare').hidden = shown.length < 2;

@@ -8,7 +8,7 @@ from mechstudio.jobs import improve
 
 
 def summary(clean=3, solved=6, length=200.0, fails=0):
-    return {"clean": clean, "solved": solved, "best": [fails, length, 18, 180.0, 900.0]}
+    return {"clean": clean, "solved": solved, "best": [fails, length, 18, 0.0, 180.0, 900.0]}
 
 
 def test_locked_rules_are_not_tunable():
@@ -77,3 +77,15 @@ def test_training_and_evaluation_requests_are_different():
     train = {json.dumps(r, sort_keys=True) for _, r, _ in improve.benchmarks()}
     held = {json.dumps(r, sort_keys=True) for _, r, _ in improve.holdout()}
     assert held and not train & held
+
+
+def test_between_equal_designs_better_supported_wires_win_over_less_plastic():
+    from mechstudio.design import search
+
+    def result(loose, volume, length=200.0):
+        return {"report": {"geometric_fail_count": 0},
+                "metrics": {"size_mm": [1, length, 1], "part_count": 20, "unsupported_mm": loose,
+                            "printed_volume_cm3": volume, "cable_length_mm": 900.0}}
+
+    assert search.score(result(50.0, 170.0)) < search.score(result(300.0, 168.0))
+    assert search.score(result(300.0, 168.0, 190.0)) < search.score(result(0.0, 170.0))      # size still first

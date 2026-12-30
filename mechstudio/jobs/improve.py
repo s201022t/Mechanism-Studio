@@ -108,9 +108,9 @@ def _rank(summary: dict) -> tuple:
     best = summary["best"]
     if best is None:
         return (1,)
-    fails, length, parts, volume, cable = best
+    fails, length, parts, loose, volume, cable = best
     # small numeric noise must not count as progress
-    return (0, fails, -summary["clean"], round(length), parts, round(volume), round(cable / 10))
+    return (0, fails, -summary["clean"], round(length), parts, round(loose / 10), round(volume), round(cable / 10))
 
 
 def compare(current: dict, candidate: dict) -> tuple[bool, str]:

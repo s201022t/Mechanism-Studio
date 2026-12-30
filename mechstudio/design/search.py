@@ -8,6 +8,7 @@ from pathlib import Path
 
 from ..cad import kernel, printfiles
 from ..verify.base import verify
+from ..verify.wiring import MAX_FREE
 from . import base, manual
 from .params import DesignError
 
@@ -39,13 +40,23 @@ def metrics(design: base.Design) -> dict:
 def score(result: dict, priority: str = "size") -> tuple:
     """Lower is better. Failures always outrank size and weight preferences.
 
-    ``size`` favours a shorter robot, ``parts`` favours fewer printed parts.
+    ``size`` favours a shorter robot, ``parts`` favours fewer printed parts. Between
+    otherwise equal designs, better supported wires come before a little less plastic.
     """
     report, m = result["report"], result["metrics"]
     first, second = m["size_mm"][1], m["part_count"]
     if priority == "parts":
         first, second = second, first
-    return (report["geometric_fail_count"], first, second, m["printed_volume_cm3"], m["cable_length_mm"])
+    return (report["geometric_fail_count"], first, second, m.get("unsupported_mm", 0.0),
+            m["printed_volume_cm3"], m["cable_length_mm"])
+
+
+def unsupported_wire(report) -> float:
+    """Total length by which wires run further between posts than the wanted spacing."""
+    for check in report.checks:
+        if check.id == "cable_fixation" and isinstance(check.measured, dict):
+            return round(sum(max(0.0, v["longest_free_mm"] - MAX_FREE) for v in check.measured.values()), 1)
+    return 0.0
 
 
 def plan(request: dict, library: dict, layout: dict) -> dict:
@@ -88,7 +99,7 @@ def evaluate(request: dict, library: dict, layout: dict) -> tuple[dict, base.Des
         result.update(status="error", kind="geometry", message=str(error), missing=[])
         return result, None
     result.update(status="ok", signature=geometry_signature(design), report=report.to_dict(),
-                  metrics=metrics(design), facts={k: v for k, v in design.facts.items() if k != "fender_screws"})
+                  metrics={**metrics(design), "unsupported_mm": unsupported_wire(report)}, facts={k: v for k, v in design.facts.items() if k != "fender_screws"})
     return result, design
 
 
