@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -94,7 +95,14 @@ def parse_component(data: dict) -> Component:
                      data.get("notes", []), data.get("color", "#8899aa"), _parse_ports(data["id"], data.get("ports", [])))
 
 
-def load_library(directory: Path | str = DEFAULT_DIR) -> dict[str, Component]:
+def load_library(directory: Path | str | None = None) -> dict[str, Component]:
+    """One directory, or by default the shipped parts overlaid with the user's."""
+    if directory is None:
+        return {**_read_dir(DEFAULT_DIR), **_read_dir(user_dir())}
+    return _read_dir(directory)
+
+
+def _read_dir(directory: Path | str) -> dict[str, Component]:
     library: dict[str, Component] = {}
     for path in sorted(Path(directory).glob("*.json")):
         component = parse_component(json.loads(path.read_text(encoding="utf-8")))
@@ -102,3 +110,41 @@ def load_library(directory: Path | str = DEFAULT_DIR) -> dict[str, Component]:
             raise LibraryError(f"duplicate component id: {component.id}")
         library[component.id] = component
     return library
+
+
+# ---- user parts ---------------------------------------------------------------
+# Parts entered or edited by the user live apart from the shipped ones. A user
+# file with a shipped part's id replaces it; deleting that file brings the
+# shipped record back.
+
+_RESERVED = {"con", "prn", "aux", "nul"} | {f"{p}{i}" for p in ("com", "lpt") for i in range(1, 10)}
+
+
+def user_dir() -> Path:
+    return Path(os.environ.get("MECHSTUDIO_USER_DIR") or Path(__file__).resolve().parents[2] / "user_components")
+
+
+def origins() -> dict[str, str]:
+    """id -> builtin | user | override."""
+    shipped = set(_read_dir(DEFAULT_DIR))
+    own = set(_read_dir(user_dir()))
+    return {i: "override" if i in shipped & own else "user" if i in own else "builtin" for i in shipped | own}
+
+
+def save_component(data: dict) -> Component:
+    """Validate and store a user part. Nothing is written if it is invalid."""
+    component = parse_component(data)
+    if component.id.split(".")[0] in _RESERVED or len(component.id) > 80:
+        raise LibraryError(f"this id cannot be used as a file name: {component.id!r}")
+    directory = user_dir()
+    directory.mkdir(parents=True, exist_ok=True)
+    temp = directory / f"{component.id}.tmp"
+    temp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    temp.replace(directory / f"{component.id}.json")
+    return component
+
+
+def delete_component(component_id: str) -> None:
+    if origins().get(component_id) not in ("user", "override"):
+        raise LibraryError(f"{component_id!r} is not a user part; shipped parts cannot be deleted")
+    (user_dir() / f"{component_id}.json").unlink()

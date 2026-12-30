@@ -37,3 +37,4 @@ tmp/
 !references/models/*.stp
 .pytest_tmp/
 out/
+user_components/

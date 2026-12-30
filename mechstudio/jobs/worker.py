@@ -67,6 +67,15 @@ def main(argv: list[str]) -> int:
         run_job(request, directory, **options)
     elif command == "mesh":
         mesh(directory, argv[2])
+    elif command == "import":
+        # argv[1] is the uploaded STEP file, argv[2] its original name, argv[3] the answer
+        from ..library.step_import import draft
+
+        try:
+            answer = draft(argv[1], argv[2])
+        except kernel.CadError as error:
+            answer = {"error": str(error)}
+        Path(argv[3]).write_text(json.dumps(answer, ensure_ascii=False), encoding="utf-8")
     elif command == "export":
         export(directory, argv[2])
     else:

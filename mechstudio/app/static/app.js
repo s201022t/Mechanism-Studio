@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
+import { initLibrary } from './library.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -120,7 +121,13 @@ function renderForm() {
     const name = library[entry.id]?.name ?? entry.id;
     const input = numberInput(entry.count, (v) => { entry.count = v; }, 1);
     input.disabled = !!entry.fixed;
-    return el('label', { className: 'row', title: name }, el('span', { textContent: name }), input);
+    const row = el('label', { className: 'row', title: name }, el('span', { textContent: name }), input);
+    if (entry.added) {
+      const remove = el('button', { textContent: '×', title: '設計から外す' });
+      remove.onclick = (event) => { event.preventDefault(); request.components.splice(request.components.indexOf(entry), 1); renderForm(); };
+      row.append(remove);
+    }
+    return row;
   }));
   const rows = Object.entries(CONDITIONS).filter(([key]) => key in request).map(([key, label]) => {
     let input;
@@ -344,6 +351,22 @@ $('example').replaceChildren(...Object.entries(examples).map(([key, value]) => e
 $('example').value = 'wro_two_wheel';
 const load = () => { request = structuredClone(examples[$('example').value]); renderForm(); };
 $('example').onchange = load;
+initLibrary({
+  api, el,
+  onChange: (parts) => {
+    library = Object.fromEntries(parts.map((c) => [c.id, c]));
+    if (!request) return;
+    if (request.components) request.components = request.components.filter((c) => library[c.id]);   // deleted parts leave the design
+    renderForm();
+  },
+  addToDesign: (id) => {
+    if (!request?.components) return false;
+    const entry = request.components.find((c) => c.id === id);
+    if (entry) entry.count += 1; else request.components.push({ id, count: 1, added: true });
+    renderForm();
+    return true;
+  },
+});
 load();
 refreshHistory();
 setView('iso');

@@ -7,6 +7,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from dataclasses import asdict
@@ -14,7 +15,8 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from ..library.store import load_library
+from ..library import store
+from ..library.store import LibraryError, load_library
 
 ROOT = Path(__file__).resolve().parents[2]
 STATIC = Path(__file__).parent / "static"
@@ -98,7 +100,8 @@ class Handler(BaseHTTPRequestHandler):
         if parts[:1] != ["api"]:
             return self._static(parts)
         if parts == ["api", "library"]:
-            return self._json([asdict(c) for c in load_library().values()])
+            origin = store.origins()
+            return self._json([{**asdict(c), "origin": origin.get(c.id)} for c in load_library().values()])
         if parts == ["api", "examples"]:
             return self._json({p.stem: json.loads(p.read_text(encoding="utf-8"))
                                for p in sorted((ROOT / "examples").glob("*.json"))})
@@ -129,13 +132,17 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": "forbidden"}, HTTPStatus.FORBIDDEN)
         parts = [p for p in self.path.split("/") if p]
         length = int(self.headers.get("Content-Length") or 0)
-        if not 0 < length <= 1_000_000:
+        largest = 40_000_000 if parts == ["api", "library", "import"] else 1_000_000
+        if not 0 < length <= largest:
             return self._json({"error": "bad request"}, HTTPStatus.BAD_REQUEST)
         try:
             body = json.loads(self.rfile.read(length))
             assert isinstance(body, dict)
         except (ValueError, AssertionError):
             return self._json({"error": "bad request"}, HTTPStatus.BAD_REQUEST)
+
+        if parts[:2] == ["api", "library"]:
+            return self._library(parts[2:], body)
 
         if parts == ["api", "jobs"]:
             request = body.get("request")
@@ -171,6 +178,39 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": "出力に失敗しました"}, HTTPStatus.INTERNAL_SERVER_ERROR)
             return self._json({"folder": str(out), "files": sorted(p.name for p in out.iterdir())})
         return self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
+
+    def _library(self, action, body):
+        try:
+            if not action:
+                data = body.get("component")
+                if not isinstance(data, dict):
+                    raise LibraryError("component is required")
+                return self._json({"id": store.save_component(data).id})
+            if action == ["delete"]:
+                store.delete_component(str(body.get("id", "")))
+                return self._json({"ok": True})
+            if action == ["import"]:
+                return self._json(self._import(body))
+        except (LibraryError, ValueError, TypeError, AttributeError, KeyError) as error:
+            return self._json({"error": str(error)}, HTTPStatus.BAD_REQUEST)
+        return self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
+
+    def _import(self, body):
+        content = base64.b64decode(body.get("data", ""), validate=True)
+        if not content.startswith(b"ISO-10303-21"):
+            raise LibraryError("STEPファイルではありません")
+        with tempfile.TemporaryDirectory() as folder:
+            source, answer = Path(folder) / "part.step", Path(folder) / "answer.json"
+            source.write_bytes(content)
+            name = Path(str(body.get("filename", "part.step"))).name[:120]
+            subprocess.run(_worker("import", str(source), name, str(answer)), cwd=ROOT,
+                           capture_output=True, timeout=300)
+            if not answer.exists():
+                raise LibraryError("STEPファイルを読めませんでした")
+            result = json.loads(answer.read_text(encoding="utf-8"))
+        if "error" in result:
+            raise LibraryError(f"STEPファイルを読めませんでした: {result['error']}")
+        return result
 
     def _job_dir(self, parts):
         if len(parts) >= 3 and parts[:2] == ["api", "jobs"] and JOB_ID.match(parts[2]):
