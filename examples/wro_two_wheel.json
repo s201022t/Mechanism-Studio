@@ -1,0 +1,37 @@
+{
+  "name": "WRO 独立2輪ベース",
+  "kind": "base",
+  "printer": "bambu-a1-mini",
+  "track_mm": 170,
+  "line_sensor_pitch_mm": 25,
+  "symmetry": "preferred",
+  "wheel_cover": true,
+  "extension_grid": true,
+  "components": [
+    {"id": "cytron-motion-2350-pro", "count": 1},
+    {"id": "dc-gearmotor-25mm-500rpm", "count": 2},
+    {"id": "tamiya-54994", "count": 2},
+    {"id": "lipo-3s-eletomo-2000", "count": 1},
+    {"id": "misumi-bchljj8", "count": 1},
+    {"id": "maker-reflect-130181", "count": 4},
+    {"id": "mpu6050-breakout", "count": 1},
+    {"id": "adafruit-ads7128", "count": 1},
+    {"id": "likenny-breadboard-170", "count": 1}
+  ],
+  "_comment": "overrides are provisional planning values, NOT measured dimensions. Every check that depends on them is reported UNKNOWN. Replace them with measured values.",
+  "overrides": {
+    "tamiya-54994.outer_diameter": 62,
+    "misumi-bchljj8.height": 14,
+    "misumi-bchljj8.body_diameter": 20,
+    "cytron-motion-2350-pro.board_thickness": 1.6,
+    "cytron-motion-2350-pro.component_height": 15,
+    "cytron-motion-2350-pro.underside_height": 4,
+    "dc-gearmotor-25mm-500rpm.connector_width": 12,
+    "dc-gearmotor-25mm-500rpm.connector_height": 6,
+    "dc-gearmotor-25mm-500rpm.connector_depth": 8,
+    "maker-reflect-130181.length_x": 20,
+    "maker-reflect-130181.length_y": 20,
+    "maker-reflect-130181.height": 6,
+    "mpu6050-breakout.height": 5
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "id": "likenny-breadboard-170",
+  "name": "LIKENNY 170穴ブレッドボード",
+  "category": "breadboard",
+  "manufacturer": "LIKENNY",
+  "part_number": null,
+  "revision": null,
+  "color": "#e5e7eb",
+  "params": {
+    "length_x": {
+      "value": 47.0,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "note": ""
+    },
+    "length_y": {
+      "value": 35.0,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "note": ""
+    },
+    "height": {
+      "value": 8.5,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "note": ""
+    },
+    "module_insertion_height": {
+      "value": null,
+      "unit": "mm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    }
+  },
+  "notes": [
+    "Adhesive back."
+  ]
+}

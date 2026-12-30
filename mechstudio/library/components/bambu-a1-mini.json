@@ -1,0 +1,33 @@
+{
+  "id": "bambu-a1-mini",
+  "name": "Bambu Lab A1 mini",
+  "category": "printer",
+  "manufacturer": "Bambu Lab",
+  "part_number": "A1 mini",
+  "revision": null,
+  "color": "#888888",
+  "params": {
+    "build_x": {
+      "value": 180,
+      "unit": "mm",
+      "confidence": "datasheet",
+      "source": "https://store.bblcdn.com/6cddc28fcb5a4a34975cfc7a23c83491.pdf",
+      "note": ""
+    },
+    "build_y": {
+      "value": 180,
+      "unit": "mm",
+      "confidence": "datasheet",
+      "source": "https://store.bblcdn.com/6cddc28fcb5a4a34975cfc7a23c83491.pdf",
+      "note": ""
+    },
+    "build_z": {
+      "value": 180,
+      "unit": "mm",
+      "confidence": "datasheet",
+      "source": "https://store.bblcdn.com/6cddc28fcb5a4a34975cfc7a23c83491.pdf",
+      "note": ""
+    }
+  },
+  "notes": []
+}

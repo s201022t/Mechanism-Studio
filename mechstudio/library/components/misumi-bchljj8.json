@@ -1,0 +1,28 @@
+{
+  "id": "misumi-bchljj8",
+  "name": "MISUMI BCHLJJ8 ボールキャスター",
+  "category": "caster",
+  "manufacturer": "MISUMI",
+  "part_number": "BCHLJJ8",
+  "revision": null,
+  "color": "#c0c4cc",
+  "params": {
+    "height": {
+      "value": null,
+      "unit": "mm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    },
+    "body_diameter": {
+      "value": null,
+      "unit": "mm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    }
+  },
+  "notes": [
+    "Dimensions and fixing method not confirmed."
+  ]
+}

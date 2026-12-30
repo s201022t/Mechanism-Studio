@@ -12,12 +12,14 @@ from OCP.Bnd import Bnd_Box
 from OCP.BRep import BRep_Builder
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
 from OCP.BRepBndLib import BRepBndLib
-from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon,
+                                BRepBuilderAPI_Transform)
 from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepGProp import BRepGProp
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
-from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakePrism
+from OCP.collections import List_TopoDS_Shape
 from OCP.gp import gp_Ax1, gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
 from OCP.GProp import GProp_GProps
 from OCP.IFSelect import IFSelect_ReturnStatus
@@ -76,10 +78,20 @@ def fuse(shapes: list[TopoDS_Shape]) -> TopoDS_Shape:
 
 
 def cut(base: TopoDS_Shape, tools: list[TopoDS_Shape]) -> TopoDS_Shape:
-    result = base
+    """Subtract all tools in one operation (tools may overlap each other)."""
+    if not tools:
+        return base
+    arguments, subtract = List_TopoDS_Shape(), List_TopoDS_Shape()
+    arguments.Append(base)
     for tool in tools:
-        result = _boolean(BRepAlgoAPI_Cut, result, tool)
-    return result
+        subtract.Append(tool)
+    op = BRepAlgoAPI_Cut()
+    op.SetArguments(arguments)
+    op.SetTools(subtract)
+    op.Build()
+    if not op.IsDone():
+        raise CadError("boolean cut failed")
+    return op.Shape()
 
 
 def common(a: TopoDS_Shape, b: TopoDS_Shape) -> TopoDS_Shape:
@@ -222,3 +234,17 @@ def mesh(shape: TopoDS_Shape, tolerance: float = 0.15) -> dict:
                 b, c = c, b
             indices.extend((start + a - 1, start + b - 1, start + c - 1))
     return {"positions": positions, "indices": indices}
+
+
+def prism_xz(points: list[tuple[float, float]], y0: float, y1: float) -> TopoDS_Shape:
+    """Extrude a closed polygon given in the XZ plane from y0 to y1."""
+    if len(points) < 3 or y1 <= y0:
+        raise CadError("degenerate prism")
+    polygon = BRepBuilderAPI_MakePolygon()
+    for x, z in points:
+        polygon.Add(gp_Pnt(x, y0, z))
+    polygon.Close()
+    face = BRepBuilderAPI_MakeFace(polygon.Wire(), True)
+    if not face.IsDone():
+        raise CadError("profile is not a planar face")
+    return BRepPrimAPI_MakePrism(face.Face(), gp_Vec(0, y1 - y0, 0)).Shape()

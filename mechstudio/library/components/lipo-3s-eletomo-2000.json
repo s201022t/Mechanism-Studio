@@ -1,0 +1,49 @@
+{
+  "id": "lipo-3s-eletomo-2000",
+  "name": "Eletomo 3S LiPo 2000mAh",
+  "category": "battery",
+  "manufacturer": "Eletomo",
+  "part_number": null,
+  "revision": null,
+  "color": "#2b6cb0",
+  "params": {
+    "length_x": {
+      "value": 105.0,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "note": ""
+    },
+    "length_y": {
+      "value": 20.0,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "note": ""
+    },
+    "height": {
+      "value": 16.0,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "note": ""
+    },
+    "mass": {
+      "value": null,
+      "unit": "g",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    },
+    "plug_envelope_length": {
+      "value": null,
+      "unit": "mm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    }
+  },
+  "notes": [
+    "Unknown whether dimensions include the lead and T plug."
+  ]
+}

@@ -105,10 +105,15 @@ def plane_areas(shape: TopoDS_Shape) -> dict:
     return totals
 
 
-def point_inside(solid: TopoDS_Shape, point: tuple[float, float, float], tolerance: float = 1e-6) -> bool:
-    classifier = BRepClass3d_SolidClassifier(solid)
-    classifier.Perform(gp_Pnt(*point), tolerance)
-    return classifier.State() == TopAbs_IN
+class SolidProbe:
+    """Point-in-solid queries against one solid (loads the solid only once)."""
+
+    def __init__(self, solid: TopoDS_Shape):
+        self._classifier = BRepClass3d_SolidClassifier(solid)
+
+    def inside(self, point: tuple[float, float, float], tolerance: float = 1e-6) -> bool:
+        self._classifier.Perform(gp_Pnt(*point), tolerance)
+        return self._classifier.State() == TopAbs_IN
 
 
 def mirror_symmetry(shape: TopoDS_Shape, axis: int, tolerance: float = 0.05) -> float:

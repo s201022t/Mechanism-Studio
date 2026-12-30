@@ -1,0 +1,33 @@
+{
+  "id": "seeed-xiao-nrf52840",
+  "name": "Seeed XIAO nRF52840",
+  "category": "controller",
+  "manufacturer": "Seeed Studio",
+  "part_number": "XIAO nRF52840",
+  "revision": null,
+  "color": "#0f172a",
+  "params": {
+    "board_x": {
+      "value": 21.0,
+      "unit": "mm",
+      "confidence": "datasheet",
+      "source": "https://wiki.seeedstudio.com/XIAO_BLE/",
+      "note": ""
+    },
+    "board_y": {
+      "value": 17.8,
+      "unit": "mm",
+      "confidence": "datasheet",
+      "source": "https://wiki.seeedstudio.com/XIAO_BLE/",
+      "note": ""
+    },
+    "component_height": {
+      "value": null,
+      "unit": "mm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    }
+  },
+  "notes": []
+}

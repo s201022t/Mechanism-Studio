@@ -1,0 +1,33 @@
+{
+  "id": "adafruit-ads7128",
+  "name": "ADS7128 STEMMA QT 8ch ADC",
+  "category": "adc",
+  "manufacturer": "Adafruit (候補)",
+  "part_number": "6494 (候補)",
+  "revision": null,
+  "color": "#111827",
+  "params": {
+    "length_x": {
+      "value": 30.5,
+      "unit": "mm",
+      "confidence": "identity_candidate",
+      "source": "https://www.adafruit.com/product/6494",
+      "note": "assumes the owner's board is Adafruit 6494"
+    },
+    "length_y": {
+      "value": 17.8,
+      "unit": "mm",
+      "confidence": "identity_candidate",
+      "source": "https://www.adafruit.com/product/6494",
+      "note": ""
+    },
+    "height": {
+      "value": 4.7,
+      "unit": "mm",
+      "confidence": "identity_candidate",
+      "source": "https://www.adafruit.com/product/6494",
+      "note": ""
+    }
+  },
+  "notes": []
+}

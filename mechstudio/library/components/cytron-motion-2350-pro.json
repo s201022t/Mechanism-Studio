@@ -1,0 +1,84 @@
+{
+  "id": "cytron-motion-2350-pro",
+  "name": "MOTION 2350 Pro",
+  "category": "controller",
+  "manufacturer": "Cytron Technologies",
+  "part_number": "MOTION 2350 PRO",
+  "revision": "datasheet-1.0",
+  "color": "#7a2f8f",
+  "params": {
+    "board_x": {
+      "value": 95.2,
+      "unit": "mm",
+      "confidence": "datasheet",
+      "source": "Cytron MOTION 2350 PRO Datasheet Rev 1.0 (July 2024), section 4 Dimension",
+      "note": ""
+    },
+    "board_y": {
+      "value": 57.2,
+      "unit": "mm",
+      "confidence": "datasheet",
+      "source": "Cytron MOTION 2350 PRO Datasheet Rev 1.0 (July 2024), section 4 Dimension",
+      "note": ""
+    },
+    "hole_pitch_x": {
+      "value": 72.0,
+      "unit": "mm",
+      "confidence": "datasheet",
+      "source": "Cytron MOTION 2350 PRO Datasheet Rev 1.0 (July 2024), section 4 Dimension",
+      "note": ""
+    },
+    "hole_pitch_y": {
+      "value": 48.0,
+      "unit": "mm",
+      "confidence": "datasheet",
+      "source": "Cytron MOTION 2350 PRO Datasheet Rev 1.0 (July 2024), section 4 Dimension",
+      "note": ""
+    },
+    "hole_diameter": {
+      "value": 4.8,
+      "unit": "mm",
+      "confidence": "datasheet",
+      "source": "Cytron MOTION 2350 PRO Datasheet Rev 1.0 (July 2024), section 4 Dimension",
+      "note": ""
+    },
+    "hole_pattern_offset_x": {
+      "value": 0.0,
+      "unit": "mm",
+      "confidence": "drawing_reading",
+      "source": "Cytron MOTION 2350 PRO Datasheet Rev 1.0 (July 2024), section 4 Dimension",
+      "note": "drawing does not dimension the inset; pattern looks centred"
+    },
+    "hole_pattern_offset_y": {
+      "value": 0.0,
+      "unit": "mm",
+      "confidence": "drawing_reading",
+      "source": "Cytron MOTION 2350 PRO Datasheet Rev 1.0 (July 2024), section 4 Dimension",
+      "note": "drawing does not dimension the inset; pattern looks centred"
+    },
+    "board_thickness": {
+      "value": null,
+      "unit": "mm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    },
+    "component_height": {
+      "value": null,
+      "unit": "mm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    },
+    "underside_height": {
+      "value": null,
+      "unit": "mm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    }
+  },
+  "notes": [
+    "Connector insertion envelopes are not registered."
+  ]
+}

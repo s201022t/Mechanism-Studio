@@ -1,0 +1,40 @@
+{
+  "id": "maker-reflect-130181",
+  "name": "Maker Reflect ラインセンサ",
+  "category": "sensor",
+  "manufacturer": "Cytron Technologies",
+  "part_number": "130181",
+  "revision": null,
+  "color": "#1f7a4d",
+  "params": {
+    "length_x": {
+      "value": null,
+      "unit": "mm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    },
+    "length_y": {
+      "value": null,
+      "unit": "mm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    },
+    "height": {
+      "value": null,
+      "unit": "mm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    },
+    "sensing_height": {
+      "value": null,
+      "unit": "mm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    }
+  },
+  "notes": []
+}

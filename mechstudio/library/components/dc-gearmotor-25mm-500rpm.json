@@ -1,0 +1,148 @@
+{
+  "id": "dc-gearmotor-25mm-500rpm",
+  "name": "25mm DCギアモータ 500RPM (エンコーダ付)",
+  "category": "motor",
+  "manufacturer": null,
+  "part_number": null,
+  "revision": null,
+  "color": "#9aa0a6",
+  "params": {
+    "body_diameter": {
+      "value": 25.0,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "note": "nominal '25mm' motor class"
+    },
+    "gear_length": {
+      "value": 19.0,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "note": "approximate"
+    },
+    "motor_length": {
+      "value": 31.0,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "note": ""
+    },
+    "shaft_diameter": {
+      "value": 4.0,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "note": ""
+    },
+    "shaft_length": {
+      "value": 12.0,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "note": ""
+    },
+    "dflat_length": {
+      "value": 8.0,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "note": ""
+    },
+    "dflat_thickness": {
+      "value": 3.5,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "note": ""
+    },
+    "boss_diameter": {
+      "value": 7.0,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "note": ""
+    },
+    "boss_length": {
+      "value": 2.5,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "note": ""
+    },
+    "mount_hole_spacing": {
+      "value": 17.0,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "note": "two M3 holes, vertical pair"
+    },
+    "mount_thread": {
+      "value": 3.0,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "note": ""
+    },
+    "shaft_offset": {
+      "value": 0.0,
+      "unit": "mm",
+      "confidence": "assumed",
+      "source": "",
+      "note": "shaft/boss assumed midway between the two mounting holes and on the body axis"
+    },
+    "mount_screw_depth": {
+      "value": null,
+      "unit": "mm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    },
+    "mass": {
+      "value": null,
+      "unit": "g",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    },
+    "stall_torque": {
+      "value": null,
+      "unit": "Nmm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    },
+    "no_load_speed": {
+      "value": 500,
+      "unit": "rpm",
+      "confidence": "user_reported",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "note": ""
+    },
+    "connector_width": {
+      "value": null,
+      "unit": "mm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    },
+    "connector_height": {
+      "value": null,
+      "unit": "mm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    },
+    "connector_depth": {
+      "value": null,
+      "unit": "mm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    }
+  },
+  "notes": [
+    "6-pin 2 mm pitch connector; envelope not measured.",
+    "Exact model number unknown."
+  ]
+}

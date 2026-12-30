@@ -1,0 +1,33 @@
+{
+  "id": "mpu6050-breakout",
+  "name": "MPU6050 基板",
+  "category": "sensor",
+  "manufacturer": null,
+  "part_number": null,
+  "revision": null,
+  "color": "#1d4ed8",
+  "params": {
+    "length_x": {
+      "value": 20.0,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "note": ""
+    },
+    "length_y": {
+      "value": 15.0,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "note": ""
+    },
+    "height": {
+      "value": null,
+      "unit": "mm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    }
+  },
+  "notes": []
+}

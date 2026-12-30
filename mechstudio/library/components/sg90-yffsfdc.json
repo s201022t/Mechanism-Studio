@@ -1,0 +1,68 @@
+{
+  "id": "sg90-yffsfdc",
+  "name": "YFFSFDC SG90 サーボ",
+  "category": "servo",
+  "manufacturer": "YFFSFDC",
+  "part_number": "SG90",
+  "revision": null,
+  "color": "#2563eb",
+  "params": {
+    "length_x": {
+      "value": 23.0,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "note": ""
+    },
+    "length_y": {
+      "value": 12.2,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "note": ""
+    },
+    "height": {
+      "value": 28.5,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "note": ""
+    },
+    "angle_range": {
+      "value": 180,
+      "unit": "deg",
+      "confidence": "listing",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "note": "advertised, not measured"
+    },
+    "torque": {
+      "value": null,
+      "unit": "Nmm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    },
+    "speed": {
+      "value": null,
+      "unit": "deg/s",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    },
+    "tab_hole_spacing": {
+      "value": null,
+      "unit": "mm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    },
+    "shaft_offset": {
+      "value": null,
+      "unit": "mm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    }
+  },
+  "notes": []
+}

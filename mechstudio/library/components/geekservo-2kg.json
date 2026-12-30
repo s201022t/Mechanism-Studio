@@ -1,0 +1,56 @@
+{
+  "id": "geekservo-2kg",
+  "name": "Geekservo 2kg サーボ",
+  "category": "servo",
+  "manufacturer": null,
+  "part_number": null,
+  "revision": null,
+  "color": "#f97316",
+  "params": {
+    "length_x": {
+      "value": null,
+      "unit": "mm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    },
+    "length_y": {
+      "value": null,
+      "unit": "mm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    },
+    "height": {
+      "value": null,
+      "unit": "mm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    },
+    "angle_range": {
+      "value": null,
+      "unit": "deg",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    },
+    "torque": {
+      "value": null,
+      "unit": "Nmm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    },
+    "speed": {
+      "value": null,
+      "unit": "deg/s",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    }
+  },
+  "notes": [
+    "Exact model and rotation type unknown."
+  ]
+}

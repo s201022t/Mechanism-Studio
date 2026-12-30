@@ -1,0 +1,35 @@
+{
+  "id": "tamiya-54994",
+  "name": "TAMIYA OP.1994 54994 タイヤ",
+  "category": "wheel",
+  "manufacturer": "TAMIYA",
+  "part_number": "54994",
+  "revision": null,
+  "color": "#222222",
+  "params": {
+    "width": {
+      "value": 24.0,
+      "unit": "mm",
+      "confidence": "listing",
+      "source": "https://tamiya.com/english/products/54994/index.html (seen via search result)",
+      "note": ""
+    },
+    "outer_diameter": {
+      "value": null,
+      "unit": "mm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    },
+    "hub_bore": {
+      "value": null,
+      "unit": "mm",
+      "confidence": "unknown",
+      "source": "",
+      "note": ""
+    }
+  },
+  "notes": [
+    "Tyre only: the wheel and the 4 mm shaft coupling are not specified."
+  ]
+}

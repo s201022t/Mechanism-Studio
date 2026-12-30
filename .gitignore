@@ -36,3 +36,4 @@ tmp/
 !references/models/*.step
 !references/models/*.stp
 .pytest_tmp/
+out/
