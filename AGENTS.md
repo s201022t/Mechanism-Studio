@@ -1,7 +1,7 @@
 # Development Rules — Mechanism Studio
 
 ## Status
-2026-12-30: **Requirements review pending.** This repository currently contains planning documents only. Do not implement features, claim tests passed, change scope, or begin a V1 implementation until the owner approves the requirements.
+2026-12-30: The owner instructed development to start (see `docs/CHANGELOG_REQUIREMENTS.md`). Implementation is in progress; `TASKS.md` lists what is done, not done and unverified. No design is approved for manufacturing.
 
 ## Core principles
 1. User-visible simplicity: registered components + quantities + minimal constraints should be enough to request candidate designs.

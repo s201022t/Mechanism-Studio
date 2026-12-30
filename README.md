@@ -4,7 +4,32 @@
 
 登録済みのモータ、タイヤ、制御基板、センサ、アクチュエータ、機構部品を選び、個数と最低限の制約を指定するだけで、製造・組立・配線・動作条件を検証できる設計候補を生成することを目標とします。
 
-> **現状:** 2026-12-30時点で要件草案と開発準備資料のみ。CAD自動生成・検証・エクスポートは未実装です。ドキュメントの設計目標は実現済みの機能を意味しません。
+> **現状(2026-12-30):** 独立2輪ベースとラック&ピニオンの自動生成・形状検査・STEP/STL出力が動く開発版です。
+> 実部品の寸法に未確定のものがあるため、**どの設計もまだ製造承認できません**。実機印刷・組立は未実施です。
+> 実装済み/未実装は [TASKS.md](TASKS.md)、試験結果は [TEST_RESULTS.md](TEST_RESULTS.md) を参照してください。
+
+## 使い方(Windows / Python 3.12)
+
+```powershell
+.\start.ps1
+```
+
+ブラウザで `http://127.0.0.1:8765/` が開きます。対象を選んで「開始」を押すと探索が進み、候補と問題点が表示されます。
+画面を使わない場合:
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 -m mechstudio design examples\wro_two_wheel.json --out out\wro
+```
+
+テスト:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+```
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest
+```
 
 ## 要件レビューの入口
 
@@ -24,12 +49,12 @@
 ## スコープ
 
 - Windowsデスクトップでの利用を第一候補とし、外部の生成AI APIへの従量課金を必須にしません。
-- CAD形状演算は既存エンジンの採用を評価します。技術スタックは**未決定**であり、選定前にライセンス・保守性・STEP互換・テストを検証します。
+- CAD形状演算は Open CASCADE を採用しました([技術選定](docs/TECH_SELECTION.md))。
 - 初期検証は実際のWRO向け独立2輪ロボットで行いますが、将来的に他のロボットへ拡張できる設計にします。
 
 ## 開発ステータス
 
-**Review required.** 要件の承認前にアプリ実装を開始しないこと。勝手に要件を確定しないこと。
+所有者の開始指示(2026-12-30)により実装中です。[要件変更ログ](docs/CHANGELOG_REQUIREMENTS.md)、[技術選定](docs/TECH_SELECTION.md)、[参照CAD解析](docs/REFERENCE_ANALYSIS.md)。
 
 ## Repository
 
