@@ -21,15 +21,15 @@
       "source": "",
       "note": ""
     },
-    "hub_bore": {
+    "inner_diameter": {
       "value": null,
       "unit": "mm",
       "confidence": "unknown",
       "source": "",
-      "note": ""
+      "note": "tyre bead diameter; sets the printed rim"
     }
   },
   "notes": [
-    "Tyre only: the wheel and the 4 mm shaft coupling are not specified."
+    "Tyre only. The wheel is printed by the engine from inner_diameter."
   ]
 }

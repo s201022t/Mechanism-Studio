@@ -7,6 +7,8 @@
   "symmetry": "preferred",
   "wheel_cover": true,
   "extension_grid": true,
+  "extension_standard": "lego",
+  "lightening": true,
   "components": [
     {"id": "cytron-motion-2350-pro", "count": 1},
     {"id": "dc-gearmotor-25mm-500rpm", "count": 2},
@@ -21,6 +23,7 @@
   "_comment": "overrides are provisional planning values, NOT measured dimensions. Every check that depends on them is reported UNKNOWN. Replace them with measured values.",
   "overrides": {
     "tamiya-54994.outer_diameter": 62,
+    "tamiya-54994.inner_diameter": 52,
     "misumi-bchljj8.height": 14,
     "misumi-bchljj8.body_diameter": 20,
     "cytron-motion-2350-pro.board_thickness": 1.6,

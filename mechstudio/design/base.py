@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 
 from ..cad import kernel
 from ..library.store import Component
+from . import fixtures, wheel
+from .fixtures import Fastener
 from .params import DEFAULT_RULES, DesignError, Params
 
 SIDES = (("left", -1.0), ("right", 1.0))
@@ -24,6 +26,9 @@ class Instance:
     shape: object
     pose: dict
     color: str
+    stage: int = 2                     # assembly order
+    removal: tuple = ((0, 0, 60),)     # offsets from the seated position, nearest first
+    fixing: str = "screwed"            # screwed | captured | adhesive | socket | tyre
 
 
 @dataclass
@@ -35,6 +40,9 @@ class Design:
     instances: list[Instance] = field(default_factory=list)
     facts: dict = field(default_factory=dict)         # generator notes, not evidence
     cable_passes: list[dict] = field(default_factory=list)
+    fasteners: list = field(default_factory=list)
+    purchased: dict = field(default_factory=dict)       # name -> (shape, bom label)
+    part_info: dict = field(default_factory=dict)       # printed name -> {stage, removal}
 
     def instance(self, role: str) -> list[Instance]:
         return [i for i in self.instances if i.role == role]
@@ -48,6 +56,26 @@ class Item:
     size: tuple[float, float, float]   # footprint x, y and height
     lift: float = 0.0                  # standoff height under the item
     rotated: bool = False
+    fixing: str = "screwed"
+
+    def margin(self) -> tuple[float, float]:
+        """Extra footprint its retention structure needs on each side."""
+        fence = fixtures.FIT + fixtures.FENCE_T
+        if self.fixing == "captured" and self.role == "battery":
+            return (fence, fence + fixtures.SLOT_W + 1.0)
+        if self.fixing == "captured":
+            clip = fixtures.FIT + fixtures.CLIP_W
+            return (clip, fence) if self.clip_axis() == 0 else (fence, clip)
+        if self.fixing == "adhesive":
+            return (fence, fence)
+        return (0.0, 0.0)
+
+    def clip_axis(self) -> int:
+        """Small boards are clipped front and back so that they can sit side by side."""
+        return 0 if self.role == "controller" else 1
+
+    def span(self, axis: int) -> float:
+        return self.size[axis] + 2 * self.margin()[axis]
 
 
 def _rect(x0, y0, x1, y1):
@@ -102,11 +130,13 @@ def _footprint(params: Params, component_id: str, role: str, index: int) -> Item
     if component.category == "controller" and "board_x" in component.params:
         size = (params.get(component_id, "board_x"), params.get(component_id, "board_y"),
                 params.get(component_id, "component_height") + params.get(component_id, "board_thickness"))
-        lift = params.get(component_id, "underside_height") if "underside_height" in component.params else 0.0
-        return Item(key, component_id, role, size, lift)
+        if "hole_pitch_x" in component.params:
+            return Item(key, component_id, role, size, params.get(component_id, "underside_height"))
+        return Item(key, component_id, role, size, fixing="captured")
     size = (params.get(component_id, "length_x"), params.get(component_id, "length_y"),
             params.get(component_id, "height"))
-    return Item(key, component_id, role, size)
+    fixing = "adhesive" if component.category == "breadboard" else "captured"
+    return Item(key, component_id, role, size, fixing=fixing)
 
 
 def _pack(items: list[Item], half_width: float, gap: float, one_per_row: bool) -> tuple[list, float]:
@@ -114,24 +144,24 @@ def _pack(items: list[Item], half_width: float, gap: float, one_per_row: bool) -
     rows: list[list[Item]] = []
     limit = 2 * half_width
     for item in items:
-        if item.size[0] > limit:
+        if item.span(0) > limit:
             item.size = (item.size[1], item.size[0], item.size[2])
             item.rotated = True
-        if item.size[0] > limit:
+        if item.span(0) > limit:
             raise DesignError(f"{item.key} is wider than the base", "no_solution")
         row = rows[-1] if rows else None
-        if row is not None and not one_per_row and sum(i.size[0] + gap for i in row) + item.size[0] <= limit:
+        if row is not None and not one_per_row and sum(i.span(0) + gap for i in row) + item.span(0) <= limit:
             row.append(item)
         else:
             rows.append([item])
     placed, depth = [], 0.0
     for row in rows:
-        width = sum(i.size[0] for i in row) + gap * (len(row) - 1)
-        row_depth = max(i.size[1] for i in row)
+        width = sum(i.span(0) for i in row) + gap * (len(row) - 1)
+        row_depth = max(i.span(1) for i in row)
         x = -width / 2
         for item in row:
-            placed.append((item, x + item.size[0] / 2, depth + item.size[1] / 2))
-            x += item.size[0] + gap
+            placed.append((item, x + item.span(0) / 2, depth + item.span(1) / 2))
+            x += item.span(0) + gap
         depth += row_depth + gap
     return placed, depth
 
@@ -174,6 +204,8 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
     offset = p.get(motor, "shaft_offset")
     conn = [p.get(motor, f"connector_{n}") for n in ("width", "height", "depth")]
     wheel_d, wheel_w = p.get(tire, "outer_diameter"), p.get(tire, "width")
+    rim_d = p.get(tire, "inner_diameter")
+    shaft_d, flat_t = p.get(motor, "shaft_diameter"), p.get(motor, "dflat_thickness")
     caster_h, caster_d = p.get(caster, "height"), p.get(caster, "body_diameter")
     track = request.get("track_mm")
     if not isinstance(track, (int, float)) or isinstance(track, bool) or not 40 <= track <= 600:
@@ -195,7 +227,7 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
     plate_bottom = plate_top - plate_t
     wall_t = r["motor_wall_thickness"]
     tire_inner = track / 2 - wheel_w / 2
-    gap = r["tire_clearance"] + 0.5
+    gap = wheel.LIP_W + r["tire_clearance"] + 0.5
     wall_outer = tire_inner - gap
     face_x = wall_outer - wall_t
     half_w = wall_outer
@@ -212,10 +244,11 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
         raise DesignError(f"caster height {caster_h:g} mm exceeds the plate underside {plate_bottom:.1f} mm",
                           "no_solution")
 
+    if not 2 * (wheel.HUB_R + wheel.RIM_T + 2) < rim_d < wheel_d - 2 * wheel.LIP_H:
+        raise DesignError(f"rim diameter {rim_d:g} mm cannot be printed inside a {wheel_d:g} mm tyre", "geometry")
     wall_half = body_d / 2 + 4.0
     wall_top = axis_z + body_d / 2 + 2.5
     motor_zone = wall_half
-    strict = request.get("symmetry", "preferred") == "strict"
     deck = layout["controller"] == "deck"
     g = r["component_gap"]
 
@@ -241,70 +274,11 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
     placed: list[tuple[Item, float, float]] = []
     ends = {}
     for zone, sign in (("front", 1.0), ("rear", -1.0)):
-        rows, depth = _pack(zone_items[zone], half_w - r["edge_margin"], g, strict)
+        rows, depth = _pack(zone_items[zone], half_w - r["edge_margin"], g, request.get("symmetry") == "strict")
         for item, x, y in rows:
             placed.append((item, x, sign * (start + y)))
         end = start + (depth - g if depth else 0.0)
         ends[zone] = end
-
-    caster_zone = layout["caster"]
-    caster_y = (1 if caster_zone == "front" else -1) * (ends[caster_zone] + caster_d / 2 + 2.0)
-    ends[caster_zone] += caster_d + 4.0
-
-    sensor_places = []
-    if sensors:
-        depth = max(s.size[1] for s in sensors)
-        width = max(s.size[0] for s in sensors)
-        if len(sensors) > 1 and pitch_sensor < width + 0.5:
-            raise DesignError("line sensors overlap at this pitch", "no_solution")
-        if pitch_sensor * (len(sensors) - 1) + width > 2 * half_w:
-            raise DesignError("line sensor array is wider than the base", "no_solution")
-        sensor_y = ends["front"] + 2.0 + depth / 2
-        ends["front"] = sensor_y + depth / 2
-        for i, sensor in enumerate(sensors):
-            x = (i - (len(sensors) - 1) / 2) * pitch_sensor
-            if sensor.size[2] > plate_bottom - 1.0:
-                raise DesignError("line sensor does not fit under the plate", "no_solution")
-            sensor_places.append((sensor, x, sensor_y))
-
-    y_front = ends["front"] + r["edge_margin"]
-    y_rear = -(ends["rear"] + r["edge_margin"])
-
-    design = Design(request, p, dict(layout))
-    keepout: list[tuple] = []
-
-    # ---- base plate, motor walls and ribs -------------------------------
-    add = [kernel.box(-half_w, y_rear, plate_bottom, half_w, y_front, plate_top)]
-    cuts = []
-    for _, side in SIDES:
-        x_in, x_out = sorted((side * face_x, side * wall_outer))
-        add.append(kernel.box(x_in, -wall_half, plate_bottom, x_out, wall_half, wall_top))
-        keepout.append(_rect(x_in, -wall_half, x_out, wall_half))
-        for y_sign in (-1.0, 1.0):
-            y0, y1 = sorted((y_sign * (body_d / 2 + 0.75), y_sign * wall_half))
-            rib_in = face_x - min(12.0, face_x - 2.0)
-            x0, x1 = sorted((side * rib_in, side * face_x))
-            add.append(kernel.box(x0, y0, plate_top - 0.01, x1, y1, axis_z))
-            keepout.append(_rect(x0, y0, x1, y1))
-        for dz in (-spacing / 2, spacing / 2):
-            cuts.append(kernel.cylinder((side * (face_x - 1), 0, axis_z + dz), (side, 0, 0),
-                                        r["m3_clearance"] / 2, wall_t + 2))
-            cuts.append(kernel.cylinder((side * wall_outer, 0, axis_z + dz), (-side, 0, 0),
-                                        r["m3_counterbore"] / 2, r["m3_head_height"]))
-        cuts.append(kernel.cylinder((side * (face_x - 1), 0, axis_z), (side, 0, 0),
-                                    boss_d / 2 + r["boss_clearance"], wall_t + 2))
-
-    # ---- motor cable pass-through ---------------------------------------
-    slot_x = conn[0] + 2 * r["cable_margin"]
-    slot_y = conn[1] + 2 * r["cable_margin"]
-    if "cable_slot_mm" in request:             # user-fixed opening; checked, not corrected
-        slot_x, slot_y = (float(v) for v in request["cable_slot_mm"])
-    cuts.append(kernel.box(-slot_x / 2, -slot_y / 2, plate_bottom - 1, slot_x / 2, slot_y / 2, plate_top + 1))
-    keepout.append(_rect(-slot_x / 2, -slot_y / 2, slot_x / 2, slot_y / 2))
-    design.cable_passes.append({
-        "name": "motor_leads", "centre": [0.0, 0.0], "connector": [conn[0], conn[1]],
-        "z_range": [max(0.5, plate_bottom - 3.0), plate_top + 3.0], "motor_id": motor,
-    })
 
     # ---- controller standoffs -------------------------------------------
     hole_px = p.get(controller, "hole_pitch_x") if "hole_pitch_x" in p.component(controller).params else None
@@ -333,6 +307,104 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
                 controller_at = (x, y)
                 standoffs = standoff_points(item, x, y)
 
+    # Parts under the plate may lie beneath parts on top of it, so they only
+    # have to avoid the things that reach through: strap slots and each other.
+    under: list[tuple] = [] if deck else [_rect(x - 4, y - 4, x + 4, y + 4) for x, y in standoffs]
+    for item, x, y in placed:
+        if item.role == "battery":
+            half = item.span(1) / 2 + 1.0
+            under.append(_rect(-half_w, y - half, half_w, y + half))
+        elif item.fixing == "captured":
+            reach = item.size[item.clip_axis()] / 2 + fixtures.FIT + fixtures.CLIP_W / 2
+            for way in (-1, 1):
+                px, py = (x + way * reach, y) if item.clip_axis() == 0 else (x, y + way * reach)
+                under.append(_rect(px - 4, py - 4, px + 4, py + 4))
+
+    def overlaps(rect):
+        return any(rect[0] < o[2] and o[0] < rect[2] and rect[1] < o[3] and o[1] < rect[3] for o in under)
+
+    def outward(sign, start_at, half_x, half_y):
+        y = start_at
+        while overlaps(_rect(-half_x, sign * y - half_y, half_x, sign * y + half_y)):
+            y += 1.0
+        return sign * y
+
+    caster_zone = layout["caster"]
+    caster_sign = 1.0 if caster_zone == "front" else -1.0
+    caster_reach = caster_d / 2 + 4.0
+    caster_y = outward(caster_sign, max(motor_zone + caster_reach, ends[caster_zone] - caster_reach),
+                       caster_reach, caster_reach)
+    under.append(_rect(-caster_reach, caster_y - caster_reach, caster_reach, caster_y + caster_reach))
+    ends[caster_zone] = max(ends[caster_zone], abs(caster_y) + caster_reach)
+
+    sensor_places = []
+    if sensors:
+        fence = fixtures.FIT + fixtures.FENCE_T
+        depth = max(s.size[1] for s in sensors) + 2 * (fixtures.FIT + fixtures.CLIP_W)
+        width = max(s.size[0] for s in sensors) + 2 * fence
+        if len(sensors) > 1 and pitch_sensor < width + 0.5:
+            raise DesignError("line sensors overlap at this pitch", "no_solution")
+        span = pitch_sensor * (len(sensors) - 1) + width
+        if span > 2 * half_w:
+            raise DesignError("line sensor array is wider than the base", "no_solution")
+        sensor_y = outward(1.0, max(motor_zone + depth / 2 + g, ends["front"] - depth / 2), span / 2, depth / 2)
+        ends["front"] = max(ends["front"], sensor_y + depth / 2)
+        for i, sensor in enumerate(sensors):
+            x = (i - (len(sensors) - 1) / 2) * pitch_sensor
+            if sensor.size[2] + fixtures.LIP_T > plate_bottom - r["min_ground_clearance"]:
+                raise DesignError("line sensor does not fit under the plate", "no_solution")
+            sensor_places.append((sensor, x, sensor_y))
+
+    y_front = ends["front"] + r["edge_margin"]
+    y_rear = -(ends["rear"] + r["edge_margin"])
+
+    design = Design(request, p, dict(layout))
+    keepout: list[tuple] = []
+    plate = (plate_bottom, plate_top)
+    fixings: list[fixtures.Fixing] = []
+    footprints: list[tuple] = []   # where parts sit: no grid holes, windows allowed
+
+    # ---- base plate, motor walls and ribs -------------------------------
+    add = [kernel.box(-half_w, y_rear, plate_bottom, half_w, y_front, plate_top)]
+    cuts = []
+    for _, side in SIDES:
+        x_in, x_out = sorted((side * face_x, side * wall_outer))
+        add.append(kernel.box(x_in, -wall_half, plate_bottom, x_out, wall_half, wall_top))
+        keepout.append(_rect(x_in, -wall_half, x_out, wall_half))
+        for y_sign in (-1.0, 1.0):
+            y0, y1 = sorted((y_sign * (body_d / 2 + 0.75), y_sign * wall_half))
+            rib_in = face_x - min(12.0, face_x - 2.0)
+            x0, x1 = sorted((side * rib_in, side * face_x))
+            add.append(kernel.box(x0, y0, plate_top - 0.01, x1, y1, axis_z))
+            keepout.append(_rect(x0, y0, x1, y1))
+        for back in (14.0, 30.0):
+            if back + 3.0 < motor_len - 4.0:
+                x0, x1 = sorted((side * (face_x - back - 3.0), side * (face_x - back)))
+                top = axis_z - body_d / 2 * math.cos(math.radians(40))
+                saddle = kernel.cut(kernel.box(x0, -body_d / 2 * 0.75, plate_top - 0.01, x1, body_d / 2 * 0.75, top),
+                                    [kernel.cylinder((x0 - 1, 0, axis_z), (1, 0, 0), body_d / 2 + 0.2, x1 - x0 + 2)])
+                add.append(saddle)
+                keepout.append(_rect(x0, -body_d / 2 * 0.75, x1, body_d / 2 * 0.75))
+        for dz in (-spacing / 2, spacing / 2):
+            cuts.append(kernel.cylinder((side * (face_x - 1), 0, axis_z + dz), (side, 0, 0),
+                                        r["m3_clearance"] / 2, wall_t + 2))
+            cuts.append(kernel.cylinder((side * wall_outer, 0, axis_z + dz), (-side, 0, 0),
+                                        r["m3_counterbore"] / 2, r["m3_head_height"]))
+        cuts.append(kernel.cylinder((side * (face_x - 1), 0, axis_z), (side, 0, 0),
+                                    boss_d / 2 + r["boss_clearance"], wall_t + 2))
+
+    # ---- motor cable pass-through ---------------------------------------
+    slot_x = conn[0] + 2 * r["cable_margin"]
+    slot_y = conn[1] + 2 * r["cable_margin"]
+    if "cable_slot_mm" in request:             # user-fixed opening; checked, not corrected
+        slot_x, slot_y = (float(v) for v in request["cable_slot_mm"])
+    cuts.append(kernel.box(-slot_x / 2, -slot_y / 2, plate_bottom - 1, slot_x / 2, slot_y / 2, plate_top + 1))
+    keepout.append(_rect(-slot_x / 2, -slot_y / 2, slot_x / 2, slot_y / 2))
+    design.cable_passes.append({
+        "name": "motor_leads", "centre": [0.0, 0.0], "connector": [conn[0], conn[1]],
+        "z_range": [max(0.5, plate_bottom - 3.0), plate_top + 3.0], "motor_id": motor,
+    })
+
     if not deck:
         for x, y in standoffs:
             if controller_item.lift > 0:
@@ -349,14 +421,45 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
             cuts.append(kernel.cylinder((x, y, deck_bottom - 10), (0, 0, 1), r["m3_pilot"] / 2, 11))
             keepout.append(_rect(x - 4, y - 4, x + 4, y + 4))
 
+    # ---- module retention ------------------------------------------------
+    for item, x, y in placed:
+        label = item.key.replace(":", "_").replace(".", "_")
+        if item.role == "battery":
+            fixings.append(fixtures.strap(label, x, y, item.size[0], item.size[1], item.size[2], plate, r))
+        elif item.fixing == "captured":
+            fixings.append(fixtures.clamp(label, x, y, item.size[0], item.size[1], item.size[2], plate, 1, r, 2.5,
+                                          item.clip_axis()))
+        elif item.fixing == "adhesive":
+            fixings.append(fixtures.fences_only(x, y, item.size[0], item.size[1], item.size[2], plate))
+    if controller_item.fixing == "captured" and deck:
+        raise DesignError("a board without mounting holes cannot go on the deck yet", "no_solution")
+
     # ---- footprints that must stay free of grid holes --------------------
     for item, x, y in placed:
-        keepout.append(_rect(x - item.size[0] / 2, y - item.size[1] / 2,
-                             x + item.size[0] / 2, y + item.size[1] / 2))
-    keepout.append(_rect(-caster_d / 2, caster_y - caster_d / 2, caster_d / 2, caster_y + caster_d / 2))
+        footprints.append(_rect(x - item.span(0) / 2, y - item.span(1) / 2,
+                             x + item.span(0) / 2, y + item.span(1) / 2))
+    reach_c = caster_d / 2 + 4.0
+    keepout.append(_rect(-reach_c, caster_y - reach_c, reach_c, caster_y + reach_c))
+    fixings.append(fixtures.caster_socket(0.0, caster_y, caster_d, caster_h, plate_bottom, r, 2))
+    sensor_drop = 0.0
+    if sensor_places:
+        wanted = request.get("sensor_ground_height_mm")
+        if wanted is not None:
+            sensor_drop = plate_bottom - sensor_places[0][0].size[2] - float(wanted)
+            if sensor_drop < 0 or float(wanted) < r["min_ground_clearance"] + fixtures.LIP_T:
+                raise DesignError(f"sensor height {wanted:g} mm is not reachable under this plate", "no_solution")
     for sensor, x, y in sensor_places:
-        keepout.append(_rect(x - sensor.size[0] / 2, y - sensor.size[1] / 2,
-                             x + sensor.size[0] / 2, y + sensor.size[1] / 2))
+        reach_x = sensor.size[0] / 2 + fixtures.FIT + fixtures.FENCE_T
+        reach_y = sensor.size[1] / 2 + fixtures.FIT + fixtures.CLIP_W
+        keepout.append(_rect(x - reach_x, y - reach_y, x + reach_x, y + reach_y))
+        face = plate_bottom - sensor_drop
+        label = sensor.key.replace(":", "_").replace(".", "_")
+        fixing = fixtures.clamp(label, x, y, sensor.size[0], sensor.size[1], sensor.size[2],
+                                (face, plate_top), -1, r, 2.5, 1)
+        if sensor_drop > 0:          # integral pedestal that carries the sensor lower
+            fixing.add.append(kernel.box(x - reach_x, y - reach_y, face, x + reach_x, y + reach_y,
+                                         plate_bottom + 0.01))
+        fixings.append(fixing)
 
     # ---- split plan (decided before the grid so lap screws keep their room) --
     split = None
@@ -364,39 +467,91 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
         limits = [p.get(request["printer"], f"build_{n}") for n in "xyz"]
         p.require_complete()
         split = _plan_split((-half_w, y_rear, half_w, y_front), limits, keepout, motor_zone, r,
-                            screw_holes=pillars + ([] if deck else standoffs))
+                            screw_holes=pillars + ([] if deck else standoffs)
+                            + [f.seat[:2] for fixing in fixings for f in fixing.fasteners if not f.grub])
         if split:
             reach_screw = r["m3_counterbore"] / 2 + r["min_wall"]
             for x, y in split["screws"]:
                 keepout.append(_rect(x - reach_screw, y - reach_screw, x + reach_screw, y + reach_screw))
 
-    # ---- extension hole grid --------------------------------------------
+    # ---- extension holes and lightening ----------------------------------
+    # unless symmetry is free, a feature needs its mirror image to be clear too
+    for fixing in fixings:          # the retention structures themselves
+        for shape in fixing.add + fixing.cut + list(fixing.parts.values()) + [s for s, _ in fixing.purchased.values()]:
+            lo, hi = kernel.bbox(shape)
+            keepout.append((lo[0], lo[1], hi[0], hi[1]))
+
+    def doubled(rects):
+        return rects if request.get("symmetry") == "free" else \
+            rects + [(-k[2], k[1], -k[0], k[3]) for k in rects]
+
+    blocked = doubled(keepout)
+    occupied = doubled(footprints)
+    lap_edges = [split["plane"] + s * r["split_lap"] / 2 for s in (-1, 1)] if split else []
+
+    def clear_of(x, y, reach, areas):
+        if any(math.hypot(x - min(max(x, k[0]), k[2]), y - min(max(y, k[1]), k[3])) < reach for k in areas):
+            return False
+        along = (x if split["axis"] == 0 else y) if split else 0.0
+        return all(abs(along - edge) >= reach for edge in lap_edges)
+
+    standard = request.get("extension_standard", "lego")
+    if standard not in ("lego", "m3"):
+        raise DesignError("extension_standard must be 'lego' or 'm3'", "missing_input", ["extension_standard"])
+    bore = r["grid_bore"] if standard == "lego" else r["m3_clearance"]
+    outer_bore = r["grid_counterbore"] if standard == "lego" else r["m3_clearance"]
+    step = r["grid_pitch"] if standard == "lego" else r["m3_grid_pitch"]
+    lightening = bool(request.get("lightening", True))
+    band = half_w - 2 * step              # holes form a frame around the braced centre
+
+    windows = []
+    if lightening:
+        rib = r["window_rib"]
+        for size in (28.0, 18.0, 12.0):
+            pitch = size + rib
+            columns = int(half_w // pitch) + 1
+            for i in range(columns):
+                for j in range(math.floor(y_rear / pitch) - 1, math.ceil(y_front / pitch) + 1):
+                    cx, cy = (i + 0.5) * pitch, (j + 0.5) * pitch
+                    half = size / 2
+                    if cx + half > band or cy - half < y_rear + 4 or cy + half > y_front - 4:
+                        continue
+                    samples = [cx - half + size * a / 6 for a in range(7)], [cy - half + size * b / 6 for b in range(7)]
+                    if not all(clear_of(x, y, rib, blocked) for x in samples[0] for y in samples[1]):
+                        continue
+                    for sx in (-1, 1):
+                        x = sx * cx
+                        windows.append((x, cy, half))
+                        blocked.append((x - half, cy - half, x + half, cy + half))
+        for x, y, half in windows:
+            hole = kernel.box(x - half, y - half, plate_bottom - 1, x + half, y + half, plate_top + 1)
+            diagonal = half * math.sqrt(2)
+            braces = []
+            for angle in (45, -45):
+                brace = kernel.box(x - diagonal, y - rib / 2, plate_bottom - 2,
+                                   x + diagonal, y + rib / 2, plate_top + 2)
+                braces.append(kernel.rotate(brace, (x, y, 0), (0, 0, 1), angle))
+            cuts.append(kernel.cut(hole, braces))
+
     grid_points = []
     if request.get("extension_grid", True):
-        step = r["grid_pitch"]
-        reach = r["grid_counterbore"] / 2 + r["min_wall"]
+        reach = outer_bore / 2 + r["min_wall"]
         columns = int((half_w - reach) // step) + 1
         xs = sorted({s * (i + 0.5) * step for i in range(columns) for s in (-1, 1)
                      if (i + 0.5) * step <= half_w - reach})
         ys = [j * step for j in range(math.ceil((y_rear + reach) / step), int((y_front - reach) // step) + 1)]
-        # unless symmetry is free, a hole needs its mirror image to be clear too
-        mirrored = [] if request.get("symmetry") == "free" else [(-k[2], k[1], -k[0], k[3]) for k in keepout]
         for x in xs:
             for y in ys:
-                clear = all(math.hypot(x - min(max(x, k[0]), k[2]), y - min(max(y, k[1]), k[3])) >= reach
-                            for k in keepout + mirrored)
-                if clear and split:
-                    # a bore must not straddle either edge of the half-lap
-                    along = x if split["axis"] == 0 else y
-                    clear = all(abs(along - (split["plane"] + s * r["split_lap"] / 2)) >= reach for s in (-1, 1))
-                if clear:
+                framed = not lightening or abs(x) > band or y > y_front - 2 * step or y < y_rear + 2 * step
+                if framed and clear_of(x, y, reach, blocked + occupied):
                     grid_points.append((x, y))
         for x, y in grid_points:
-            cuts.append(kernel.cylinder((x, y, plate_bottom - 1), (0, 0, 1), r["grid_bore"] / 2, plate_t + 2))
-            depth = r["grid_counterbore_depth"]
-            for z, direction in ((plate_bottom, 1), (plate_top, -1)):
-                cuts.append(kernel.cylinder((x, y, z - direction * 0.5), (0, 0, direction),
-                                            r["grid_counterbore"] / 2, depth + 0.5))
+            cuts.append(kernel.cylinder((x, y, plate_bottom - 1), (0, 0, 1), bore / 2, plate_t + 2))
+            if standard == "lego":
+                depth = r["grid_counterbore_depth"]
+                for z, direction in ((plate_bottom, 1), (plate_top, -1)):
+                    cuts.append(kernel.cylinder((x, y, z - direction * 0.5), (0, 0, direction),
+                                                outer_bore / 2, depth + 0.5))
 
     # ---- wheel fenders ---------------------------------------------------
     fender_screws = []
@@ -404,7 +559,7 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
     if request.get("wheel_cover", True):
         inner = wheel_d / 2 + r["fender_radial_clearance"]
         outer = inner + r["fender_thickness"]
-        x_start = tire_inner - r["tire_clearance"] - 2.0
+        x_start = tire_inner - wheel.LIP_W - r["tire_clearance"] - 2.0
         x_end = track / 2 + wheel_w / 2 + 1.5
         foot_top = wall_top + 3.0
         for name, side in SIDES:
@@ -418,7 +573,7 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
             shell = kernel.common(ring, clip)
             w0, w1 = span(x_start, x_start + 2.0)
             web = kernel.box(w0, -6, wall_top, w1, 6, axis_z + inner + 0.6)
-            f0, f1 = span(face_x, x_start + 2.0)
+            f0, f1 = span(face_x - 0.6, x_start + 2.0)   # keeps material around the screw holes
             foot = kernel.box(f0, -15, wall_top, f1, 15, foot_top)
             part = kernel.fuse([shell, web, foot])
             holes = []
@@ -427,9 +582,13 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
                 holes.append(kernel.cylinder((screw_x, sy, wall_top - 1), (0, 0, 1), r["m3_clearance"] / 2, 5))
                 holes.append(kernel.cylinder((screw_x, sy, foot_top), (0, 0, 1), 3.1, outer))
                 cuts.append(kernel.cylinder((screw_x, sy, wall_top - 10), (0, 0, 1), r["m3_pilot"] / 2, 11))
-                fender_screws.append((screw_x, sy, foot_top))
+                fender_screws.append(Fastener(f"wheel_cover_{name}:screw_{1 if sy < 0 else 2}",
+                                              (screw_x, sy, foot_top), (0, 0, -1), 10, 4))
             fenders[f"wheel_cover_{name}"] = kernel.cut(part, holes)
 
+    for fixing in fixings:
+        add += fixing.add
+        cuts += fixing.cut
     base = kernel.cut(kernel.fuse(add), cuts)
 
     # ---- controller deck -------------------------------------------------
@@ -452,55 +611,91 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
             holes.append(kernel.cylinder((x, y, deck_bottom - 1), (0, 0, 1), r["m3_clearance"] / 2, plate_t + 2))
             holes.append(kernel.cylinder((x, y, deck_top), (0, 0, -1), r["m3_counterbore"] / 2, 2.0))
         deck_part = kernel.cut(kernel.fuse(body), holes)
+        for i, (x, y) in enumerate(pillars):
+            design.fasteners.append(Fastener(f"controller_deck:screw_{i + 1}", (x, y, deck_top - 2.0),
+                                             (0, 0, -1), fixtures.standard_length(plate_t - 2.0 + 6.0), 3))
 
     design.printed["base_plate"] = base
+    design.part_info["base_plate"] = {"stage": 0, "removal": ()}
     if deck_part is not None:
         design.printed["controller_deck"] = deck_part
-    design.printed.update(fenders)
-    if caster_h < plate_bottom - 1e-9:
-        design.printed["caster_spacer"] = kernel.cylinder(
-            (0, caster_y, caster_h), (0, 0, 1), caster_d / 2, plate_bottom - caster_h)
+        design.part_info["controller_deck"] = {"stage": 3, "removal": ((0, 0, 40),)}
+    for name, part in fenders.items():
+        design.printed[name] = part
+        design.part_info[name] = {"stage": 4, "removal": ((0, 0, 60),)}
+    design.fasteners += fender_screws
+    for fixing in fixings:
+        design.fasteners += fixing.fasteners
+        design.purchased.update(fixing.purchased)
+        for name, part in fixing.parts.items():
+            design.printed[name] = part
+            lower = kernel.bbox(part)[0][2] < plate_bottom - 0.5
+            design.part_info[name] = {"stage": 2.5, "removal": ((0, 0, -40),) if lower else ((0, 0, 60),)}
 
-    # ---- component envelopes ---------------------------------------------
-    def add_instance(key, component_id, role, shape, pose):
+    # motor screws and controller board screws
+    for name, side in SIDES:
+        for i, dz in enumerate((-spacing / 2, spacing / 2)):
+            seat_x = side * (wall_outer - r["m3_head_height"])
+            design.fasteners.append(Fastener(f"motor_{name}:screw_{i + 1}", (seat_x, 0.0, axis_z + dz),
+                                             (-side, 0.0, 0.0), 6, 1.2, into="component"))
+    if controller_item.fixing == "screwed":
+        cz = board_surface + controller_item.lift + p.value(controller, "board_thickness").value
+        for i, (x, y) in enumerate(standoffs):
+            length = fixtures.standard_length(cz - board_surface - controller_item.lift + 6.0)
+            design.fasteners.append(Fastener(f"controller:screw_{i + 1}", (x, y, cz), (0, 0, -1),
+                                             length, 3.3 if deck else 2))
+
+    # ---- component envelopes and printed wheels --------------------------
+    def add_instance(key, component_id, role, shape, pose, **extra):
         design.instances.append(Instance(key, component_id, role, shape, pose,
-                                         p.component(component_id).color))
+                                         p.component(component_id).color, **extra))
 
+    shaft_l = p.get(motor, "shaft_length")
     for name, side in SIDES:
         add_instance(f"motor:{name}", motor, "motor", _motor_shape(p, motor, face_x, side, axis_z),
-                     {"face": [side * face_x, 0.0, axis_z], "direction": [side, 0.0, 0.0]})
-        x0 = side * track / 2 - wheel_w / 2
-        add_instance(f"tire:{name}", tire, "tire",
-                     kernel.cylinder((x0, 0, axis_z), (1, 0, 0), wheel_d / 2, wheel_w),
-                     {"centre": [side * track / 2, 0.0, axis_z], "side": side})
+                     {"face": [side * face_x, 0.0, axis_z], "direction": [side, 0.0, 0.0]},
+                     stage=1.0 if side < 0 else 1.1,
+                     removal=((-side * (shaft_l + 0.5), 0, 0), (-side * (shaft_l + 0.5), 0, 60.0)))
+        x0, x1 = sorted((side * tire_inner, side * (tire_inner + wheel_w)))
+        ring = kernel.cut(kernel.cylinder((x0, 0, axis_z), (1, 0, 0), wheel_d / 2, x1 - x0),
+                          [kernel.cylinder((x0 - 1, 0, axis_z), (1, 0, 0), rim_d / 2, x1 - x0 + 2)])
+        add_instance(f"tire:{name}", tire, "tire", ring,
+                     {"centre": [side * track / 2, 0.0, axis_z], "side": side},
+                     stage=6, removal=(), fixing="tyre")
+        solid, set_screw = wheel.wheel(side, tire_inner, wheel_w, rim_d, axis_z, shaft_d, flat_t,
+                                       face_x + shaft_l, r, f"wheel_{name}")
+        design.printed[f"wheel_{name}"] = solid
+        design.part_info[f"wheel_{name}"] = {"stage": 5, "removal": ((side * 40.0, 0, 0),)}
+        design.fasteners.append(set_screw)
     for item, x, y in placed:
         z = plate_top + item.lift
         add_instance(item.key, item.component_id, item.role,
                      kernel.box(x - item.size[0] / 2, y - item.size[1] / 2, z,
                                 x + item.size[0] / 2, y + item.size[1] / 2, z + item.size[2]),
-                     {"centre": [x, y, z], "rotated": item.rotated})
+                     {"centre": [x, y, z], "rotated": item.rotated}, fixing=item.fixing)
     if deck:
         item = controller_item
         z = board_surface + item.lift
         add_instance(item.key, item.component_id, item.role,
                      kernel.box(-item.size[0] / 2, -item.size[1] / 2, z,
                                 item.size[0] / 2, item.size[1] / 2, z + item.size[2]),
-                     {"centre": [0.0, 0.0, z], "rotated": item.rotated})
+                     {"centre": [0.0, 0.0, z], "rotated": item.rotated}, stage=3.2, fixing=item.fixing)
     add_instance(f"caster:{caster}:0", caster, "caster",
                  kernel.cylinder((0, caster_y, 0), (0, 0, 1), caster_d / 2, caster_h),
-                 {"centre": [0.0, caster_y, 0.0]})
+                 {"centre": [0.0, caster_y, 0.0]}, removal=((0, 0, -40),), fixing="socket")
     for sensor, x, y in sensor_places:
-        z = plate_bottom - sensor.size[2]
+        top = plate_bottom - sensor_drop
+        z = top - sensor.size[2]
         add_instance(sensor.key, sensor.component_id, "line_sensor",
                      kernel.box(x - sensor.size[0] / 2, y - sensor.size[1] / 2, z,
-                                x + sensor.size[0] / 2, y + sensor.size[1] / 2, plate_bottom),
-                     {"centre": [x, y, z]})
+                                x + sensor.size[0] / 2, y + sensor.size[1] / 2, top),
+                     {"centre": [x, y, z]}, removal=((0, 0, -40),), fixing="captured")
 
     design.facts = {
         "track_mm": track, "axis_z": axis_z, "plate_bottom": plate_bottom, "plate_top": plate_top,
         "face_x": face_x, "wall_outer": wall_outer, "motor_gap": motor_gap,
-        "grid_holes": len(grid_points), "controller_at": list(controller_at),
-        "fender_screws": fender_screws, "outline": [-half_w, y_rear, half_w, y_front],
+        "grid_holes": len(grid_points), "windows": len(windows), "controller_at": list(controller_at),
+        "extension_standard": standard, "outline": [-half_w, y_rear, half_w, y_front],
     }
     if split:
         _apply_split(design, split)
@@ -565,16 +760,25 @@ def _apply_split(design: Design, split: dict) -> None:
                        kernel.common(base, slab(plane - lap / 2, plane + lap / 2 - clear, z_hi=zm - clear / 2))])
     high = kernel.cut(base, [slab(-far, plane + lap / 2, z_hi=zm + clear / 2),
                              slab(-far, plane - lap / 2 + clear)])
+    # half the plate is too thin to hold a screw, so each lap screw gets a boss underneath
+    boss = r["lap_boss_height"]
+    low = kernel.fuse([low] + [kernel.cylinder((x, y, zb - boss), (0, 0, 1), r["m3_counterbore"] / 2 + r["min_wall"] - 0.5,
+                                               boss + 0.01) for x, y in split["screws"]])
     cuts_low, cuts_high = [], []
     for x, y in split["screws"]:
         cuts_high.append(kernel.cylinder((x, y, zm - 1), (0, 0, 1), r["m3_clearance"] / 2, zt - zm + 2))
         cuts_high.append(kernel.cylinder((x, y, zt), (0, 0, -1), r["m3_counterbore"] / 2, 1.0))
-        cuts_low.append(kernel.cylinder((x, y, zb - 1), (0, 0, 1), r["m3_pilot"] / 2, zm - zb + 2))
+        cuts_low.append(kernel.cylinder((x, y, zb - boss - 1), (0, 0, 1), r["m3_pilot"] / 2, zm - zb + boss + 2))
     names = ("base_left", "base_right") if axis == 0 else ("base_rear", "base_front")
     design.printed = {names[0]: kernel.cut(low, cuts_low), names[1]: kernel.cut(high, cuts_high),
                       **design.printed}
-    design.facts["split"] = {"axis": "xy"[axis], "plane": plane,
-                             "screws": [(x, y, zt) for x, y in split["screws"]]}
+    design.facts["split"] = {"axis": "xy"[axis], "plane": plane}
+    del design.part_info["base_plate"]
+    design.part_info[names[0]] = {"stage": 0, "removal": ()}
+    design.part_info[names[1]] = {"stage": 0, "removal": ()}
+    for i, (x, y) in enumerate(split["screws"]):
+        design.fasteners.append(Fastener(f"split:screw_{i + 1}", (x, y, zt - 1.0), (0, 0, -1),
+                                         fixtures.standard_length(zt - 1.0 - zb + boss), 0))
 
 
 def _frange(start: float, stop: float, step: float):

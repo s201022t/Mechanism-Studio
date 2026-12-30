@@ -11,6 +11,7 @@ import math
 from ..cad import features, kernel
 from ..core.verification import Report, Status
 from ..design.base import Design
+from . import assembly
 
 VOLUME_EPS = 0.01   # mm^3; below this two bodies are treated as merely touching
 
@@ -87,7 +88,6 @@ def verify(design: Design) -> Report:
     boss = p.value(motor, "boss_diameter").value
     motor_inputs = p.evidence(f"{motor}.mount_hole_spacing", f"{motor}.shaft_offset", f"{motor}.body_diameter")
 
-    screws = []   # (name, point on screw head seat, outward direction)
     missing, measured = [], {}
     for inst in design.instance("motor"):
         face, direction = inst.pose["face"], inst.pose["direction"]
@@ -99,10 +99,6 @@ def verify(design: Design) -> Report:
                 missing.append(f"{inst.key} z={point[2]:.2f}")
                 continue
             found.append(hole)
-            head = _find_hole(all_holes, point, direction, r["m3_counterbore"] - 0.2, r["m3_counterbore"] + 0.2,
-                              reach=r["motor_wall_thickness"])
-            seat_x = (head.point[0] - direction[0] * head.length / 2) if head else hole.point[0]
-            screws.append((f"{inst.key}:screw", (seat_x, point[1], point[2]), tuple(direction)))
         if len(found) == 2:
             measured[inst.key] = round(abs(found[1].point[2] - found[0].point[2]), 3)
     report.add("motor_mount_holes", "モータ固定穴2箇所が部品データの位置にある",
@@ -127,8 +123,6 @@ def verify(design: Design) -> Report:
                                    r["m3_pilot"] - 0.15, r["m3_pilot"] + 0.15)
                 if pilot is None:
                     absent.append((round(point[0], 2), round(point[1], 2)))
-                else:
-                    screws.append(("controller:screw", (point[0], point[1], cz + p.value(cid, "board_thickness").value), (0.0, 0.0, 1.0)))
         report.add("controller_holes", "制御基板の固定穴4箇所が基板の穴ピッチと一致", not absent,
                    f"欠落: {absent}" if absent else "", required=[px, py],
                    inputs=p.evidence(f"{cid}.hole_pitch_x", f"{cid}.hole_pitch_y",
@@ -136,41 +130,37 @@ def verify(design: Design) -> Report:
     else:
         report.add("controller_holes", "制御基板の固定", Status.UNKNOWN, "基板の穴データが未登録")
 
-    # static interference
+    # static interference, including screws and straps
+    everything, screw_shapes = assembly.bodies_of(design)
+    roles_by_key = {i.key: i.role for i in design.instances}
     clashes = []
-    names = list(printed)
-    for i, a in enumerate(names):
-        for b in names[i + 1:]:
-            v = kernel.interference_volume(printed[a], printed[b])
+    items = everything.items
+    for index, (a, shape_a, _, lo_a, hi_a) in enumerate(items):
+        for b, shape_b, _, lo_b, hi_b in items[index + 1:]:
+            if any(hi_a[i] <= lo_b[i] or hi_b[i] <= lo_a[i] for i in range(3)):
+                continue
+            if _intended_overlap(a, b, roles_by_key):
+                continue
+            v = kernel.interference_volume(shape_a, shape_b)
             if v > VOLUME_EPS:
                 clashes.append((a, b, round(v, 2)))
-    for inst in design.instances:
-        for name, shape in printed.items():
-            v = kernel.interference_volume(inst.shape, shape)
-            if v > VOLUME_EPS:
-                clashes.append((inst.key, name, round(v, 2)))
-    for i, a in enumerate(design.instances):
-        for b in design.instances[i + 1:]:
-            if {a.role, b.role} == {"motor", "tire"}:
-                continue        # the shaft enters the wheel; see wheel_coupling
-            v = kernel.interference_volume(a.shape, b.shape)
-            if v > VOLUME_EPS:
-                clashes.append((a.key, b.key, round(v, 2)))
     envelope_inputs = [(f"{i.component_id} envelope", _weakest(p, i.component_id)) for i in design.instances]
-    report.add("interference", "部品どうし・部品と印刷物が干渉しない", not clashes,
+    report.add("interference", "部品・印刷物・ネジ・ストラップが干渉しない", not clashes,
                f"干渉(mm³): {clashes[:6]}" if clashes else "", measured=len(clashes), required=0,
                inputs=envelope_inputs)
 
-    # tire rotating envelope (the envelope is a solid of revolution, so static = all angles)
+    # rotating envelope: tyre and printed wheel are solids of revolution about the axle
     tire_id = design.instance("tire")[0].component_id
+    rotating = [(i.key, i.shape) for i in design.instance("tire")]
+    rotating += [(n, s) for n, s in printed.items() if n.startswith("wheel_") and not n.startswith("wheel_cover")]
     nearest = math.inf
-    for tire in design.instance("tire"):
-        others = list(printed.items()) + [(i.key, i.shape) for i in design.instances if i.role not in ("tire", "motor")]
-        for _, shape in others:
-            nearest = min(nearest, kernel.min_distance(tire.shape, shape))
-    report.add("tire_clearance", "タイヤ回転包絡と他の形状の隙間", nearest >= r["tire_clearance"] - 1e-6,
+    for _, moving in rotating:
+        nearest = everything.nearest(moving, lambda name, stage: not (
+            name.startswith(("tire:", "motor:")) or name.startswith("wheel_") and not name.startswith("wheel_cover")),
+            nearest)
+    report.add("tire_clearance", "タイヤ・ホイール回転包絡と固定物の隙間", nearest >= r["tire_clearance"] - 1e-6,
                measured=round(nearest, 3), required=r["tire_clearance"],
-               inputs=p.evidence(f"{tire_id}.outer_diameter", f"{tire_id}.width"))
+               inputs=p.evidence(f"{tire_id}.outer_diameter", f"{tire_id}.width", f"{tire_id}.inner_diameter"))
 
     track_measured = None
     tires = design.instance("tire")
@@ -180,47 +170,23 @@ def verify(design: Design) -> Report:
                measured=track_measured, required=request["track_mm"], critical=False)
 
     shaft_reach = max(kernel.bbox(i.shape)[1][0] for i in design.instance("motor"))
-    tire_inner = min(kernel.bbox(t.shape)[0][0] for t in tires if t.pose["side"] > 0)
-    engagement = round(shaft_reach - tire_inner, 3)
-    report.add("shaft_engagement", "軸がタイヤ幅内に入る長さ", engagement >= r["min_shaft_engagement"] - 1e-6,
+    bore_start = kernel.bbox(printed["wheel_right"])[0][0]
+    engagement = round(shaft_reach - bore_start, 3)
+    report.add("shaft_engagement", "軸がホイールのハブに入る長さ", engagement >= r["min_shaft_engagement"] - 1e-6,
                measured=engagement, required=r["min_shaft_engagement"],
                inputs=p.evidence(f"{motor}.shaft_length", f"{tire_id}.width"))
-    report.add("wheel_coupling", "4 mm軸とホイールの結合", Status.UNKNOWN,
-               "ホイール/ハブが部品ライブラリに未登録。結合部は設計していません")
 
-    # screw tool access
-    for screw_point in design.facts.get("fender_screws", []):
-        screws.append(("cover:screw", tuple(screw_point), (0.0, 0.0, 1.0)))
-    for screw_point in design.facts.get("split", {}).get("screws", []):
-        screws.append(("split:screw", (screw_point[0], screw_point[1], screw_point[2] - 1.0), (0.0, 0.0, 1.0)))
-    blocked = []
-    for name, seat, direction in screws:
-        start = tuple(seat[i] + 0.05 * direction[i] for i in range(3))
-        tool = kernel.cylinder(start, direction, r["min_tool_diameter"] / 2, r["tool_length"])
-        for label, shape in printed.items():
-            # assembly order: motors and board first, covers next, tyres last
-            if label.startswith("wheel_cover") and name != "cover:screw":
-                continue
-            if kernel.interference_volume(tool, shape) > VOLUME_EPS:
-                blocked.append((name, label))
-        for inst in design.instances:
-            if inst.role in ("tire", "controller") and name in ("motor:screw", "cover:screw", "controller:screw"):
-                continue
-            if name.startswith("motor:") or inst.role == "tire":
-                continue
-            if name.startswith("split:") or name.startswith("controller"):
-                continue        # fastened before the modules are placed
-            if kernel.interference_volume(tool, inst.shape) > VOLUME_EPS:
-                blocked.append((name, inst.key))
-    report.add("tool_access", "ネジ頭の上に工具が入る(組立順: モータ→基板→カバー→タイヤ)", not blocked,
-               f"遮蔽: {sorted(set(blocked))[:5]}" if blocked else "", measured=len(screws),
-               inputs=p.evidence("rule:min_tool_diameter"))
+    assembly.check_wheel_keying(design, report, p.evidence(f"{motor}.shaft_diameter", f"{motor}.dflat_thickness"))
+    assembly.check_retention(design, report, everything)
+    assembly.check_fasteners(design, report)
+    assembly.check_tool_access(design, report, everything)
+    assembly.check_insertion(design, report, everything)
 
     thin = []
     for name, shape in printed.items():
         solid = kernel.solids(shape)[0]
         thin += [(name, d, pt) for d, pt in _thin_walls(solid, holes[name], r["min_wall"])
-                 if d < 7.0 and not name.startswith("wheel_cover")]
+                 if d < 7.0 and not (name.startswith("wheel_") and not name.startswith("wheel_cover"))]
     report.add("hole_wall", f"穴の周囲に{r['min_wall']:g} mm以上の肉がある(ネジ穴・拡張穴)", not thin,
                f"{len(thin)}箇所: {thin[:3]}" if thin else "", measured=len(thin), required=r["min_wall"],
                inputs=p.evidence("rule:min_wall"))
@@ -242,7 +208,8 @@ def verify(design: Design) -> Report:
                "モータ後端から基板端子までの経路は未検証。線径と曲げ半径が未登録")
 
     # ground, contact, support
-    lows = {n: kernel.bbox(s)[0][2] for n, s in printed.items() if n != "caster_spacer"}
+    lows = {n: kernel.bbox(s)[0][2] for n, s in printed.items()     # the wheels touch the ground by design
+            if not (n.startswith("wheel_") and not n.startswith("wheel_cover"))}
     lows.update({i.key: kernel.bbox(i.shape)[0][2] for i in design.instances if i.role not in ("tire", "caster")})
     lowest = min(lows.values())
     report.add("ground_clearance", "地上高", lowest >= r["min_ground_clearance"] - 1e-6,
@@ -252,8 +219,6 @@ def verify(design: Design) -> Report:
     caster_id = design.instance("caster")[0].component_id
     report.add("ground_contact", "左右タイヤとキャスターが接地", all(abs(v) < 0.01 for v in contact.values()),
                measured=contact, inputs=p.evidence(f"{caster_id}.height", f"{tire_id}.outer_diameter"))
-    report.add("caster_attachment", "キャスターの固定方法", Status.UNKNOWN,
-               "固定穴の寸法が未登録のため穴を作っていません(推測しない)")
 
     weighted = [(kernel.volume(i.shape), kernel.center_of_volume(i.shape)) for i in design.instances if i.role != "tire"]
     total = sum(w for w, _ in weighted)
@@ -268,8 +233,8 @@ def verify(design: Design) -> Report:
     if any(i.role == "line_sensor" for i in design.instances):
         sid = design.instance("line_sensor")[0].component_id
         height = round(min(kernel.bbox(i.shape)[0][2] for i in design.instance("line_sensor")), 2)
-        report.add("line_sensor_mount", "ラインセンサの固定と検出高さ", Status.UNKNOWN,
-                   f"下面高さ {height} mm(仮の外形)。固定穴と適正検出距離が未登録", measured=height)
+        report.add("line_sensor_height", "ラインセンサの検出高さが適正", Status.UNKNOWN,
+                   f"下面高さ {height} mm。適正な検出距離と検出面の位置が未登録", measured=height)
 
     # printability
     printer = request.get("printer")
@@ -307,6 +272,16 @@ def verify(design: Design) -> Report:
     report.add("strength", "強度・剛性", Status.UNKNOWN, "構造解析も実機荷重試験も未実施")
     report.add("print_fit", "実機印刷での穴・すきまの適合", Status.UNKNOWN, "試し刷りと実測が必要")
     return report
+
+
+def _intended_overlap(a: str, b: str, roles: dict) -> bool:
+    """Overlaps that are part of the design and are checked elsewhere."""
+    for first, second in ((a, b), (b, a)):
+        if roles.get(first) == "motor" and (roles.get(second) == "tire" or second.startswith("motor_")):
+            return True            # shaft inside the wheel; screw threaded into the motor
+        if first.startswith("controller:screw") and roles.get(second) == "controller":
+            return True            # the screw passes through the board's hole
+    return False
 
 
 def _weakest(p, component_id: str) -> str:

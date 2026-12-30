@@ -48,8 +48,10 @@ def test_t01_candidate_has_no_geometric_failure_but_is_not_approved(report):
             assert check.unverified_inputs == []
 
 
-def test_printed_parts_are_mirror_symmetric(report):
-    assert checks(report)["symmetry"].measured > 0.9999
+def test_printed_parts_are_mirror_symmetric():
+    strict = verify(base.generate(request(symmetry="strict"), LIBRARY, LAYOUT))
+    assert checks(strict)["symmetry"].measured > 0.9999
+    assert checks(strict)["symmetry"].geometric is Status.PASS
 
 
 def test_controller_holes_match_datasheet(design):
@@ -62,8 +64,8 @@ def test_controller_holes_match_datasheet(design):
 
 
 def test_purchased_parts_are_not_printed(design):
-    assert set(design.printed) <= {"base_plate", "base_left", "base_right", "base_rear", "base_front",
-                                   "wheel_cover_left", "wheel_cover_right", "controller_deck", "caster_spacer"}
+    structures = ("base_", "wheel_left", "wheel_right", "wheel_cover_", "controller_deck", "clip_")
+    assert all(name.startswith(structures) for name in design.printed), sorted(design.printed)
 
 
 def test_t13_split_halves_fit_the_printer(design):
@@ -87,7 +89,7 @@ def test_t03_track_moves_tyres_mounts_and_holes():
     d = base.generate(request(track_mm=184), LIBRARY, LAYOUT)
     c = checks(verify(d))
     assert c["track"].measured == 184
-    assert d.facts["wall_outer"] == pytest.approx(78)
+    assert d.facts["wall_outer"] == pytest.approx(77)     # tyre face - rim lip - clearance - 0.5
     assert c["motor_mount_holes"].geometric is Status.PASS
 
 

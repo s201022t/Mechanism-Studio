@@ -25,12 +25,16 @@ from OCP.gp import gp_Ax1, gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
 from OCP.GProp import GProp_GProps
 from OCP.IFSelect import IFSelect_ReturnStatus
 from OCP.Interface import Interface_Static
+from OCP.Message import Message, Message_Printer
 from OCP.STEPControl import STEPControl_Reader, STEPControl_StepModelType, STEPControl_Writer
 from OCP.StlAPI import StlAPI_Writer
 from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED, TopAbs_SOLID
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Shape
+
+# the STEP translator prints statistics for every file; they bury real output
+Message.DefaultMessenger_s().RemovePrinters(Message_Printer.get_type_descriptor_s())
 
 Vec = tuple[float, float, float]
 
@@ -70,12 +74,22 @@ def compound(shapes: list[TopoDS_Shape]) -> TopoDS_Shape:
 
 
 def fuse(shapes: list[TopoDS_Shape]) -> TopoDS_Shape:
+    """Union of all shapes in one operation (much faster than pairwise unions)."""
     if not shapes:
         raise CadError("nothing to fuse")
-    result = shapes[0]
+    if len(shapes) == 1:
+        return shapes[0]
+    arguments, tools = List_TopoDS_Shape(), List_TopoDS_Shape()
+    arguments.Append(shapes[0])
     for shape in shapes[1:]:
-        result = _boolean(BRepAlgoAPI_Fuse, result, shape)
-    return result
+        tools.Append(shape)
+    operation = BRepAlgoAPI_Fuse()
+    operation.SetArguments(arguments)
+    operation.SetTools(tools)
+    operation.Build()
+    if not operation.IsDone():
+        raise CadError("union failed")
+    return operation.Shape()
 
 
 def cut(base: TopoDS_Shape, tools: list[TopoDS_Shape]) -> TopoDS_Shape:

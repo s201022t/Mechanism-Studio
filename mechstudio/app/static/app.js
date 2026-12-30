@@ -104,7 +104,7 @@ let request = null;
 
 const CONDITIONS = {
   track_mm: 'トレッド mm', line_sensor_pitch_mm: 'センサ間隔 mm', wheel_cover: 'タイヤカバー',
-  extension_grid: '拡張穴', stroke_mm: 'ストローク mm', load_n: '必要荷重 N', module_mm: '歯車モジュール', teeth: 'ピニオン歯数',
+  extension_grid: '拡張穴', lightening: '肉抜き', stroke_mm: 'ストローク mm', load_n: '必要荷重 N', module_mm: '歯車モジュール', teeth: 'ピニオン歯数',
 };
 
 function numberInput(value, onChange, step = 'any') {
@@ -135,6 +135,15 @@ function renderForm() {
     select.value = request.symmetry;
     select.onchange = () => { request.symmetry = select.value; };
     rows.push(el('label', { className: 'row' }, el('span', { textContent: '左右対称' }), select));
+    const holes = el('select', {}, ...[['lego', 'LEGO互換 φ5 / 8mm'], ['m3', 'M3 φ3.4 / 8mm']].map(([v, t]) => el('option', { value: v, textContent: t })));
+    holes.value = request.extension_standard ?? 'lego';
+    holes.onchange = () => { request.extension_standard = holes.value; };
+    rows.push(el('label', { className: 'row' }, el('span', { textContent: '拡張穴の規格' }), holes));
+    const height = numberInput(request.sensor_ground_height_mm, (v) => {
+      if (v === undefined) delete request.sensor_ground_height_mm; else request.sensor_ground_height_mm = v;
+    });
+    height.placeholder = '板の直下';
+    rows.push(el('label', { className: 'row' }, el('span', { textContent: 'センサ下面の高さ mm' }), height));
   }
   $('conditions').replaceChildren(...rows);
   renderOverrides();

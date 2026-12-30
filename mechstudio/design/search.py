@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections import Counter
 from pathlib import Path
 
 from ..cad import kernel
@@ -87,8 +88,11 @@ def export(design: base.Design, result: dict, directory) -> list[str]:
     bom: dict[str, int] = {}
     for inst in design.instances:
         bom[inst.component_id] = bom.get(inst.component_id, 0) + 1
-    lines = ["component_id,quantity,name"] + [
-        f'{cid},{n},"{design.params.library[cid].name}"' for cid, n in sorted(bom.items())]
+    lines = ["kind,item,quantity,name"] + [
+        f'component,{cid},{n},"{design.params.library[cid].name}"' for cid, n in sorted(bom.items())]
+    lines += [f"fastener,{label},{n}," for label, n in sorted(Counter(s.designation for s in design.fasteners).items())]
+    lines += [f"purchased,{label},{n}," for label, n in sorted(Counter(l for _, l in design.purchased.values()).items())]
+    lines += [f"printed,{name},1," for name in design.printed]
     (out / "bom.csv").write_text("\n".join(lines) + "\n", encoding="utf-8-sig")
     (out / "report.json").write_text(json.dumps(
         {"request": design.request, "result": result, "inputs_used": design.params.used, "files": written},
