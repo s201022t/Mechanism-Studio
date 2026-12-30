@@ -34,3 +34,6 @@
 ## Repository
 
 https://github.com/s201022t/Mechanism-Studio
+
+## 最新の開発入口
+[確認済み要件](docs/USER_DECISIONS.md)（旧草案より優先）、[初期部品](docs/INITIAL_COMPONENTS.md)、[UI/UX](docs/UI_UX.md)、[精度向上](docs/OPTIMIZATION_PLAN.md)、[Claude Code開始指示](START_CLAUDE.md)、[参考CAD](references/models/)。

@@ -31,3 +31,7 @@ tmp/
 *.3mf
 *.gcode
 # Keep engineering reference files outside Git unless licensing/provenance confirmed
+
+# Deliberately tracked reference STEP files
+!references/models/*.step
+!references/models/*.stp

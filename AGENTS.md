@@ -33,3 +33,6 @@ Read `docs/REQUIREMENTS.md`, `docs/COMPONENT_SCHEMA.md`, `docs/ACCEPTANCE_TESTS.
 
 ## Status reports
 Report in Japanese. Distinguish completed implementation from proposal; state blockers without inventing values. A render or screenshot is not verification.
+
+## Latest owner decisions
+Read docs/USER_DECISIONS.md first; it supersedes conflicting draft requirements. Electrical validation and wiring visualization are out of scope. Use physical cable clearance only. START_CLAUDE.md defines the execution workflow after owner approval. Preserve all reference CAD files.
