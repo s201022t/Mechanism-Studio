@@ -17,11 +17,12 @@ def main(argv: list[str] | None = None) -> int:
     design.add_argument("--max-candidates", type=int, default=48)
     serve = commands.add_parser("serve", help="start the local user interface")
     serve.add_argument("--port", type=int, default=8765)
+    serve.add_argument("--open", action="store_true", help="open the browser once the server is listening")
     args = parser.parse_args(argv)
 
     if args.command == "serve":
         from .app.server import serve as run
-        run(args.port)
+        run(args.port, args.open)
         return 0
 
     from .jobs.runner import run_job

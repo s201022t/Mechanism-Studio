@@ -10,6 +10,7 @@ import sys
 import tempfile
 import threading
 import time
+import webbrowser
 from dataclasses import asdict
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -295,9 +296,15 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(HTTPStatus.OK, data, TYPES[target.suffix], extra)
 
 
-def serve(port: int = 8765) -> None:
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    print(f"Mechanism Studio: http://127.0.0.1:{port}/", flush=True)
+def serve(port: int = 8765, open_browser: bool = False) -> None:
+    address = f"http://127.0.0.1:{port}/"
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    except OSError as error:
+        raise SystemExit(f"ポート {port} を使えません(すでに起動していませんか): {error}")
+    print(f"Mechanism Studio: {address}", flush=True)
+    if open_browser:
+        webbrowser.open(address)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

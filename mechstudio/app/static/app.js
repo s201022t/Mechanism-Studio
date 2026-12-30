@@ -340,6 +340,7 @@ async function poll() {
   const next = await api(`/api/jobs/${id}`);
   if (id !== jobId) return;
   state = next;
+  if (restoring && state.request) restoreConditions();
   updateStatus();
   renderCandidates();
   if (!selected && state.best) await select(state.best);
@@ -387,7 +388,20 @@ $('export').onclick = async () => {
   } catch (error) { $('status').textContent = error.message; }
   $('export').disabled = false;
 };
-$('history').onchange = () => $('history').value && openJob($('history').value);
+// opening a saved job also brings back the conditions it was designed with
+let restoring = false;
+function restoreConditions() {
+  restoring = false;
+  request = structuredClone(state.request);
+  delete request.rules;            // adopted rules are attached by the server at start
+  renderForm();
+  remember();
+}
+$('history').onchange = () => {
+  if (!$('history').value) return;
+  restoring = true;
+  openJob($('history').value);
+};
 
 const examples = await (async () => {
   library = Object.fromEntries((await api('/api/library')).map((c) => [c.id, c]));

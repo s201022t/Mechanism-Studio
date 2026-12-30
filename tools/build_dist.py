@@ -21,8 +21,7 @@ SKIP_LIB = ("site-packages", "test", "idlelib", "tkinter", "turtledemo", "ensure
 
 START = """@echo off
 cd /d "%~dp0app"
-start "" http://127.0.0.1:8765/
-"%~dp0python\\python.exe" -X utf8 -m mechstudio serve --port 8765
+"%~dp0python\\python.exe" -X utf8 -m mechstudio serve --port 8765 --open
 pause
 """
 
