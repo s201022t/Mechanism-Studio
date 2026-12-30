@@ -263,12 +263,31 @@ const rank = (r) => {
   return [r.report.geometric_fail_count, ...(state.request?.priority === 'parts' ? size.reverse() : size), r.metrics.printed_volume_cm3];
 };
 
+// side by side numbers of the listed candidates; a row selects its candidate
+const PLACE = { front: '前', rear: '後', deck: '上段' };
+function renderComparison(shown) {
+  const columns = [
+    ['案', (r, i) => i + 1], ['長さ', (r) => r.metrics.size_mm[1]], ['高さ', (r) => r.metrics.size_mm[2]],
+    ['点数', (r) => r.metrics.part_count], ['cm³', (r) => r.metrics.printed_volume_cm3],
+    ['配線', (r) => (r.metrics.cable_length_mm ? Math.round(r.metrics.cable_length_mm) : '-')],
+    ['基板/電池', (r) => (r.layout.controller ? `${PLACE[r.layout.controller]}/${PLACE[r.layout.battery]}` : '-')],
+  ];
+  $('compare').hidden = shown.length < 2;
+  $('compare-table').replaceChildren(el('table', {}, el('tr', {}, ...columns.map(([title]) => el('th', { textContent: title }))),
+    ...shown.map((r, i) => {
+      const row = el('tr', { className: r.key === selected ? 'selected' : '' }, ...columns.map(([, value]) => el('td', { textContent: value(r, i) })));
+      row.onclick = () => select(r.key);
+      return row;
+    })));
+}
+
 function renderCandidates() {
   const usable = state.results.filter((r) => r.status === 'ok' && !r.duplicate_of)
     .sort((a, b) => rank(a).reduce((d, v, i) => d || v - rank(b)[i], 0));
   const signature = usable.map((r) => r.key).join() + selected;
   if (signature === listSignature) return;
   listSignature = signature;
+  renderComparison(usable.slice(0, 8));
   $('candidates').replaceChildren(...usable.slice(0, 8).map((r, i) => {
     const fails = r.report.geometric_fail_count;
     const button = el('button', { className: `candidate${r.key === selected ? ' selected' : ''}` },
@@ -358,6 +377,7 @@ function openJob(id) {
   listSignature = '';
   $('export').disabled = true;
   $('candidates').replaceChildren();
+  $('compare').hidden = true;
   $('problems').replaceChildren();
   badge('探索中', '');
   poll();
