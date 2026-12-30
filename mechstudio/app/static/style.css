@@ -40,3 +40,12 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #lib-form textarea{width:100%;font:12px/1.4 Consolas,monospace}
 #lib-message{margin:0;min-height:1.4em}
 .filebutton{border:1px solid var(--line);border-radius:4px;padding:3px 8px;cursor:pointer}
+#improve-dialog{width:min(760px,94vw);height:min(520px,90vh);padding:10px;border:1px solid var(--line);border-radius:6px}
+#improve-body{overflow:auto;max-height:360px}
+#improve-body table{width:100%;border-collapse:collapse}
+#improve-body td,#improve-body th{border-bottom:1px solid var(--line);padding:2px 6px;text-align:left}
+#viewtools{position:absolute;top:8px;left:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:calc(100% - 190px)}
+#viewtools input[type=range]{width:120px;padding:0}
+#viewtools button[aria-pressed=true]{background:var(--accent);color:#fff}
+#readout{background:#fff;border-radius:4px;padding:2px 6px}#readout:empty{display:none}
+button.link{border:0;background:none;padding:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}

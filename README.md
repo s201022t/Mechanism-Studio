@@ -4,7 +4,7 @@
 
 登録済みのモータ、タイヤ、制御基板、センサ、アクチュエータ、機構部品を選び、個数と最低限の制約を指定するだけで、製造・組立・配線・動作条件を検証できる設計候補を生成することを目標とします。
 
-> **現状(2026-12-30):** 独立2輪ベースとラック&ピニオンの自動生成・形状検査・STEP/STL出力が動く開発版です。
+> **現状(2026-12-31):** 独立2輪ベース、アーム機構(ラック・スライダー・グリッパー・昇降リンク)、両者の同時設計、形状検査、STEP/STL・部品表の出力が動く開発版です。
 > 実部品の寸法に未確定のものがあるため、**どの設計もまだ製造承認できません**。実機印刷・組立は未実施です。
 > 実装済み/未実装は [TASKS.md](TASKS.md)、試験結果は [TEST_RESULTS.md](TEST_RESULTS.md) を参照してください。
 
@@ -19,6 +19,14 @@
 
 ```powershell
 .\.venv\Scripts\python.exe -X utf8 -m mechstudio design examples\wro_two_wheel.json --out out\wro
+```
+
+画面の「部品ライブラリ」で部品の追加・編集・STEP取込、「精度向上」で放置型の設計規則の改善ができます。
+
+別のWindows PCで使う配布フォルダ(Python不要、約210 MB)は次で作れます。`dist\MechanismStudio.zip` を展開して `start.cmd` を実行します。
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 tools\build_dist.py --zip
 ```
 
 テスト:

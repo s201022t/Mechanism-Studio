@@ -15,6 +15,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from ..jobs import improve
 from ..library import store
 from ..library.store import LibraryError, load_library
 
@@ -65,6 +66,23 @@ def job_state(directory: Path) -> dict:
     return state
 
 
+def improve_state() -> dict:
+    try:
+        state = json.loads((improve.state_dir() / "state.json").read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError, PermissionError):
+        state = {"status": "idle", "message": "未実行", "history": [], "tried": 0}
+    process = _processes.get("improve")
+    alive = process is not None and process.poll() is None
+    if alive:
+        state["status"] = "running"
+    elif state["status"] == "running":
+        state.update(status="stopped" if process is None else "error",
+                     message="前回の実行は中断されました" if process is None else "異常終了しました(worker.log を確認)")
+    state["adopted"] = improve.adopted_rules()
+    state["history"] = state.get("history", [])[-30:]
+    return state
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "MechanismStudio"
 
@@ -112,6 +130,8 @@ class Handler(BaseHTTPRequestHandler):
                     request = json.loads((directory / "request.json").read_text(encoding="utf-8"))
                     jobs.append({"id": directory.name, "name": request.get("name", "")})
             return self._json(jobs)
+        if parts == ["api", "improve"]:
+            return self._json(improve_state())
         directory = self._job_dir(parts)
         if directory is None:
             return self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
@@ -144,12 +164,19 @@ class Handler(BaseHTTPRequestHandler):
         if parts[:2] == ["api", "library"]:
             return self._library(parts[2:], body)
 
+        if parts == ["api", "improve"]:
+            return self._improve(body)
+
         if parts == ["api", "jobs"]:
             request = body.get("request")
             limit = body.get("time_limit", 900)
             if not isinstance(request, dict) or not isinstance(limit, (int, float)) or not 1 <= limit <= 86400:
                 return self._json({"error": "request and time_limit are required"}, HTTPStatus.BAD_REQUEST)
             job_id = time.strftime("%Y%m%d-%H%M%S-") + f"{time.time_ns() // 1_000_000 % 1000:03d}"
+            if request.get("kind") == "base" and body.get("use_adopted", True):
+                adopted = improve.adopted_rules()          # recorded in the job, so it can be reproduced
+                if adopted:
+                    request = {**request, "rules": {**adopted, **request.get("rules", {})}}
             directory = JOBS / job_id
             directory.mkdir(parents=True)
             (directory / "request.json").write_text(json.dumps(request, ensure_ascii=False), encoding="utf-8")
@@ -211,6 +238,31 @@ class Handler(BaseHTTPRequestHandler):
         if "error" in result:
             raise LibraryError(f"STEPファイルを読めませんでした: {result['error']}")
         return result
+
+    def _improve(self, body):
+        directory, action = improve.state_dir(), body.get("action")
+        directory.mkdir(parents=True, exist_ok=True)
+        running = _processes.get("improve")
+        alive = running is not None and running.poll() is None
+        if action == "start":
+            minutes = body.get("minutes", 60)
+            if not isinstance(minutes, (int, float)) or not 1 <= minutes <= 1440:
+                return self._json({"error": "minutes must be 1..1440"}, HTTPStatus.BAD_REQUEST)
+            if not alive:
+                (directory / "control").unlink(missing_ok=True)
+                with (directory / "worker.log").open("ab") as log:
+                    _processes["improve"] = subprocess.Popen(
+                        [sys.executable, "-X", "utf8", "-m", "mechstudio.jobs.improve", str(directory),
+                         "--minutes", str(minutes)], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
+        elif action == "stop":
+            (directory / "control").write_text("stop", encoding="utf-8")
+        elif action == "reset":
+            if alive:
+                return self._json({"error": "実行中はリセットできません"}, HTTPStatus.BAD_REQUEST)
+            (directory / "adopted.json").unlink(missing_ok=True)
+        else:
+            return self._json({"error": "unknown action"}, HTTPStatus.BAD_REQUEST)
+        return self._json({"ok": True})
 
     def _job_dir(self, parts):
         if len(parts) >= 3 and parts[:2] == ["api", "jobs"] and JOB_ID.match(parts[2]):

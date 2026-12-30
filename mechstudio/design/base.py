@@ -47,6 +47,7 @@ class Design:
     part_info: dict = field(default_factory=dict)       # printed name -> {stage, removal}
     motion: list = field(default_factory=list)          # (name, shape) of moving parts over their travel
     extra_checks: list = field(default_factory=list)    # results of sub-assemblies checked on their own
+    animation: dict = field(default_factory=dict)       # printed name -> how it moves (viewer only)
 
     def instance(self, role: str) -> list[Instance]:
         return [i for i in self.instances if i.role == role]

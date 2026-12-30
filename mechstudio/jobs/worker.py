@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 from ..cad import kernel
-from ..design import arm, base, search
+from ..design import animation, arm, base, search
 from ..library.store import load_library
 from .runner import run_job
 
@@ -28,17 +28,21 @@ def build(directory: Path, key: str):
     if state["request"].get("kind") == "arm":
         stage = arm.generate(state["request"], library)
         color = library[state["request"]["servo"]].color
-        return stage["printed"], {n: (s, color, n) for n, s in stage["components"].items()}, None, result
+        return (stage["printed"], {n: (s, color, n) for n, s in stage["components"].items()}, None, result,
+                animation.of(stage))
     design = base.generate(state["request"], library, result["layout"])
     parts = {i.key: (i.shape, i.color, i.component_id) for i in design.instances}
-    return design.printed, parts, design, result
+    return design.printed, parts, design, result, design.animation
 
 
 def mesh(directory: Path, key: str) -> None:
-    printed, components, _, _ = build(directory, key)
+    printed, components, _, _, moves = build(directory, key)
     items = [{"name": n, "group": "printed", "color": "#d9a441", **kernel.mesh(s, 0.08)} for n, s in printed.items()]
     items += [{"name": n, "group": "component", "color": c, "component_id": cid, **kernel.mesh(s, 0.2)}
               for n, (s, c, cid) in components.items()]
+    for item in items:
+        if item["name"] in moves:
+            item["motion"] = moves[item["name"]]
     target = directory / f"mesh-{key}.json"
     temp = target.with_suffix(".tmp")
     temp.write_text(json.dumps({"items": items}), encoding="utf-8")
@@ -46,7 +50,7 @@ def mesh(directory: Path, key: str) -> None:
 
 
 def export(directory: Path, key: str) -> None:
-    printed, _, design, result = build(directory, key)
+    printed, _, design, result, _ = build(directory, key)
     out = directory / f"export-{key}"
     if design is not None:
         search.export(design, result, out)

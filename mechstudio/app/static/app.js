@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { initLibrary } from './library.js';
+import { initImprove } from './improve.js';
+import { initTools } from './tools.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -35,6 +37,7 @@ scene.add(grid);
 const model = new THREE.Group();
 scene.add(model);
 
+let tools = null;
 let queued = false;
 function render() {
   if (queued) return;
@@ -71,6 +74,29 @@ $('cube').addEventListener('click', (e) => e.target.dataset.view && setView(e.ta
 
 const meshCache = new Map();
 const hidden = new Set();
+const hiddenParts = new Set();
+
+// one line per part: show or hide it, and click the name to highlight it
+function partTree(group) {
+  const items = model.children.filter((m) => m.userData.group === group).map((mesh) => {
+    const box = el('input', { type: 'checkbox', checked: !hiddenParts.has(mesh.name) });
+    box.onchange = () => {
+      box.checked ? hiddenParts.delete(mesh.name) : hiddenParts.add(mesh.name);
+      mesh.visible = box.checked && !hidden.has(group);
+      render();
+    };
+    const name = el('button', { className: 'link', textContent: mesh.name, title: mesh.name });
+    name.onclick = () => {
+      const on = mesh.material.emissive.getHex() === 0;
+      model.children.forEach((m) => m.material.emissive.setHex(0));
+      mesh.material.emissive.setHex(on ? 0x1d4f99 : 0);
+      render();
+    };
+    return el('div', { className: 'row' }, name, box);
+  });
+  return el('details', {}, el('summary', { textContent: `${items.length}点` }), ...items);
+}
+
 function showMesh(data) {
   for (const child of [...model.children]) { child.geometry.dispose(); child.material.dispose(); model.remove(child); }
   for (const item of data.items) {
@@ -84,22 +110,26 @@ function showMesh(data) {
     const mesh = new THREE.Mesh(flat, material);
     mesh.name = item.name;
     mesh.userData.group = item.group === 'printed' ? '印刷部品' : (item.name.startsWith('tire') ? 'タイヤ' : '購入部品');
-    mesh.visible = !hidden.has(mesh.userData.group);
+    mesh.visible = !hidden.has(mesh.userData.group) && !hiddenParts.has(mesh.name);
+    mesh.userData.motion = item.motion;
     model.add(mesh);
   }
   $('visibility').replaceChildren(...[...new Set(model.children.map((m) => m.userData.group))].map((group) => {
     const box = el('input', { type: 'checkbox', checked: !hidden.has(group) });
     box.onchange = () => {
       box.checked ? hidden.delete(group) : hidden.add(group);
-      model.children.forEach((m) => { if (m.userData.group === group) m.visible = box.checked; });
+      model.children.forEach((m) => { if (m.userData.group === group) m.visible = box.checked && !hiddenParts.has(m.name); });
       render();
     };
-    return el('label', { className: 'row' }, el('span', { textContent: group }), box);
+    return el('div', {}, el('label', { className: 'row' }, el('span', { textContent: group }), box), partTree(group));
   }));
+  tools.shown();
   // the floor grid sits under the lowest point of whatever is shown
   if (model.children.length) grid.position.z = new THREE.Box3().setFromObject(model).min.z;
   setView('iso');
 }
+
+tools = initTools({ THREE, renderer, scene, camera, controls, model, canvas, render });
 
 // ---- project form ---------------------------------------------------------
 let library = {};
@@ -367,6 +397,7 @@ initLibrary({
     return true;
   },
 });
+initImprove({ api, el });
 load();
 refreshHistory();
 setView('iso');

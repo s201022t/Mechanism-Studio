@@ -20,6 +20,7 @@
   <label>過去のジョブ <select id="history"></select></label>
   <span class="spacer"></span>
   <button id="open-library">部品ライブラリ</button>
+  <button id="open-improve">精度向上</button>
   <button id="export" disabled>STEP/STL出力</button>
 </header>
 <main>
@@ -37,6 +38,13 @@
     <div id="cube" role="group" aria-label="視点">
       <button data-view="iso">斜め</button><button data-view="top">上</button>
       <button data-view="front">前</button><button data-view="right">右</button>
+    </div>
+    <div id="viewtools" role="group" aria-label="表示の道具">
+      <label>断面 <select id="section-axis"><option value="">なし</option><option value="x">X</option><option value="y">Y</option><option value="z">Z</option></select></label>
+      <input id="section-at" type="range" min="0" max="1000" value="500" disabled aria-label="断面の位置">
+      <button id="measure" aria-pressed="false">計測</button>
+      <button id="play" disabled>▶ 動作</button>
+      <output id="readout"></output>
     </div>
     <div id="hint">左ドラッグ: 回転 / 右ドラッグ: 移動 / ホイール: 拡大</div>
   </section>
@@ -61,6 +69,19 @@
     <div id="lib-form"></div>
   </div>
   <p id="lib-message" role="status"></p>
+</dialog>
+<dialog id="improve-dialog" aria-label="精度向上">
+  <div class="lib-head">
+    <strong>放置型の精度向上</strong>
+    <label>時間 <input id="improve-minutes" type="number" min="1" max="1440" value="60"> 分</label>
+    <button id="improve-start" class="primary">開始</button>
+    <button id="improve-stop">停止</button>
+    <button id="improve-reset">採用を取り消す</button>
+    <span class="spacer"></span>
+    <button id="improve-close">閉じる</button>
+  </div>
+  <p>固定した課題で設計規則を1つずつ変え、どの課題も悪化せず改善がある変更だけを採用します。検査の基準値は変更しません。</p>
+  <div id="improve-body"></div>
 </dialog>
 <footer><progress id="progress" value="0" max="1"></progress><span id="status">準備完了</span></footer>
 </body>

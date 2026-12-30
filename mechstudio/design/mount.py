@@ -10,7 +10,7 @@ import json
 from functools import lru_cache
 
 from ..cad import kernel
-from . import arm, link
+from . import animation, arm, link
 from .fixtures import Fastener, standard_length
 from .params import DesignError
 
@@ -107,5 +107,6 @@ class Unit:
             design.fasteners.append(Fastener(f"arm_mount:screw_{i + 1}", (hx + dx, hy + dy, top), (0, 0, -1),
                                              length, STAGE + 0.5))
         design.motion = [(name, move(shape)) for name, shape in self.poses()]
+        design.animation = animation.placed(animation.of(self.stage), self.turn, (dx, dy, dz), "arm_")
         design.extra_checks = list(self.stage["report"].checks)
         design.params.used.update(self.stage["params"].used)

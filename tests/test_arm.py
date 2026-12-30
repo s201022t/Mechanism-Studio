@@ -6,7 +6,7 @@ import pytest
 
 from mechstudio.cad import kernel
 from mechstudio.core.verification import Report, Status
-from mechstudio.design import arm, search
+from mechstudio.design import animation, arm, search
 from mechstudio.design.params import DesignError
 from mechstudio.library.store import load_library
 
@@ -143,3 +143,18 @@ def test_engine_chooses_gear_size_only_when_not_given():
     result = arm.generate(wanted, LIBRARY)
     assert result["facts"]["teeth_chosen_by_engine"] and result["facts"]["teeth"] == 26     # 40 mm needs 25.5
     assert checks(result)["stroke"].geometric is Status.PASS
+
+
+@pytest.mark.parametrize("name", ["arm_gripper_sg90", "arm_lift_sg90"])
+def test_viewer_motion_matches_the_checked_motion(name):
+    """The pose shown at the end of the playback is the one the solids can reach."""
+    result = arm.generate(json.loads((ROOT / f"examples/{name}.json").read_text(encoding="utf-8")), LIBRARY)
+    moves = animation.of(result)
+    assert set(moves) <= set(result["printed"])
+    if name == "arm_lift_sg90":
+        angle = moves["coupler"]["orbit"]["to"]          # rotation about +Y, so negative lifts
+        length = moves["coupler"]["orbit"]["arm"][0]
+        assert -2 * length * math.sin(angle) == pytest.approx(result["facts"]["lift_mm"], abs=0.02)
+    else:
+        assert moves["finger_lower"]["slide"][0] == pytest.approx(-moves["finger_upper"]["slide"][0])
+        assert moves["finger_lower"]["slide"][0] == pytest.approx(result["facts"]["used_stroke_mm"])
