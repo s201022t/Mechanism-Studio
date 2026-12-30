@@ -23,7 +23,7 @@ from pathlib import Path
 from ..design import base, search
 from ..design.params import DEFAULT_RULES
 from ..library.store import load_library
-from .runner import _write, default_workers, read_control
+from .runner import _write, code_stamp, default_workers, read_control
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -141,8 +141,8 @@ class Evaluator:
             self.cache = json.loads(self.path.read_text(encoding="utf-8"))
         except (FileNotFoundError, json.JSONDecodeError):
             self.cache = {}
-        self.code = _code_stamp()
-        self.pool = None          # one pool for the whole run: the same code judges every variant
+        self.code = code_stamp()
+        self.pool = None
 
     def close(self):
         if self.pool:
@@ -159,8 +159,7 @@ class Evaluator:
                 if key not in self.cache:
                     jobs[key] = (merged, layout)
         if jobs:
-            # workers are replaced now and then, so a long run cannot accumulate kernel memory
-            self.pool = self.pool or ProcessPoolExecutor(max_workers=self.workers, max_tasks_per_child=12)
+            self.pool = self.pool or ProcessPoolExecutor(max_workers=self.workers)
             futures = {self.pool.submit(_evaluate_one, *job): key for key, job in jobs.items()}
             for future in as_completed(futures):
                 try:
@@ -174,18 +173,10 @@ class Evaluator:
                 if should_stop():
                     self.close()
                     return None
+            # fresh workers for every variant, so a long run cannot accumulate kernel memory.
+            # (max_tasks_per_child would do this, but it hangs on Python 3.12 for Windows.)
+            self.close()
         return {name: summarise([self.cache[k] for n, k in wanted if n == name]) for name, _, _ in suite()}
-
-
-def _code_stamp() -> str:
-    """Cached results are only valid for the generator and checks that made them."""
-    import hashlib
-
-    digest = hashlib.sha256()
-    for path in sorted((ROOT / "mechstudio").rglob("*")):
-        if path.suffix in (".py", ".json"):
-            digest.update(path.read_bytes())
-    return digest.hexdigest()[:8]
 
 
 def confirm(adopted: dict, order: list, evaluate, evaluate_holdout, should_stop, history) -> tuple[dict, dict | None]:

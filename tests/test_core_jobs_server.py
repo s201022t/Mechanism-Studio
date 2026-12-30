@@ -108,3 +108,19 @@ def test_exporting_an_arm_writes_the_same_set_as_a_base(tmp_path):
     for name in ("bom.csv", "report.json", "plate.3mf", "assembly.md", "export_check.json"):
         assert (out / name).stat().st_size > 0, name
     assert json.loads((out / "export_check.json").read_text(encoding="utf-8"))["passed"]
+
+
+def test_a_repeated_job_reuses_results_until_a_part_changes(tmp_path):
+    request = json.loads((ROOT / "examples" / "wro_two_wheel.json").read_text(encoding="utf-8"))
+    library = load_library()
+    options = {"max_candidates": 1, "library": library, "cache": tmp_path / "cache"}
+    first = runner.run_job(request, tmp_path / "a", **options)
+    lines = []
+    again = runner.run_job(request, tmp_path / "b", log=lines.append, **options)
+    assert not lines, "nothing was evaluated again"
+    assert again["best"] == first["best"] and again["results"][0]["report"] == first["results"][0]["report"]
+    assert (tmp_path / "b" / f"mesh-{again['best']}.json").exists()
+    changed = dict(library)
+    changed.pop("sg90-yffsfdc")                   # any change to the parts starts over
+    runner.run_job(request, tmp_path / "c", log=lines.append, **{**options, "library": changed})
+    assert lines

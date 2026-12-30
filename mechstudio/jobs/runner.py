@@ -6,8 +6,10 @@ candidates.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import shutil
 import time
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from pathlib import Path
@@ -39,6 +41,51 @@ def read_control(directory: Path) -> str:
 
 def default_workers() -> int:
     return max(1, min(3, (os.cpu_count() or 2) - 1))
+
+
+def code_stamp() -> str:
+    """Stored results are only valid for the generator and checks that made them."""
+    digest = hashlib.sha256()
+    for path in sorted(Path(__file__).resolve().parents[1].rglob("*")):
+        if path.suffix in (".py", ".json"):
+            digest.update(path.read_bytes())
+    return digest.hexdigest()[:8]
+
+
+class Cache:
+    """Evaluated candidates of earlier jobs, for the same code, parts and request.
+
+    The key of a candidate already covers the request and the layout; the folder
+    name covers the code and every part record, so a change to either starts over.
+    """
+
+    def __init__(self, root: Path, library: dict):
+        parts = repr(sorted((k, repr(v)) for k, v in library.items()))
+        name = f"{code_stamp()}-{hashlib.sha256(parts.encode('utf-8')).hexdigest()[:8]}"
+        self.path = Path(root) / name
+        if Path(root).is_dir():          # results of older code or parts are never used again
+            for old in Path(root).iterdir():
+                if old.is_dir() and old.name != name:
+                    shutil.rmtree(old, ignore_errors=True)
+        self.path.mkdir(parents=True, exist_ok=True)
+
+    def load(self, key: str, directory: Path) -> dict | None:
+        try:
+            result = json.loads((self.path / f"{key}.json").read_text(encoding="utf-8"))
+            if result["status"] == "ok":
+                shutil.copyfile(self.path / f"mesh-{key}.json", directory / f"mesh-{key}.json")
+        except (OSError, ValueError, KeyError):
+            return None
+        return result
+
+    def save(self, result: dict, directory: Path) -> None:
+        key = result["key"]
+        if result["status"] == "ok":
+            mesh = directory / f"mesh-{key}.json"
+            if not mesh.exists():
+                return
+            shutil.copyfile(mesh, self.path / mesh.name)
+        _write(self.path / f"{key}.json", result)
 
 
 def _evaluate(request: dict, library: dict, layout: dict, directory: Path) -> dict:
@@ -83,7 +130,8 @@ def run_arm_job(request: dict, directory: Path, library: dict) -> dict:
 
 
 def run_job(request: dict, directory: Path, *, time_limit: float = 600, max_candidates: int = 48,
-            library: dict | None = None, workers: int | None = None, log=lambda message: None) -> dict:
+            library: dict | None = None, workers: int | None = None, log=lambda message: None,
+            cache: Path | None = None) -> dict:
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     library = library or load_library()
@@ -163,6 +211,17 @@ def run_job(request: dict, directory: Path, *, time_limit: float = 600, max_cand
                 results[key] = {"key": key, "layout": layout, "status": "skipped", "kind": "not_competitive",
                                 "message": "最良候補より長くなるか部品が増えるため生成していません", "missing": []}
 
+    store = Cache(cache, library) if cache else None
+    if store:
+        for layout in list(pending):
+            key = search.candidate_key(request, layout)
+            found = store.load(key, directory)
+            if found:
+                found["extra_parts"] = bounds[key]["extra_parts"]
+                results[key] = found
+                pending.remove(layout)
+        prune()
+
     workers = workers or default_workers()
     running: dict = {}
     pool = ProcessPoolExecutor(max_workers=workers) if pending else None
@@ -191,6 +250,8 @@ def run_job(request: dict, directory: Path, *, time_limit: float = 600, max_cand
                 result = future.result()
                 result["extra_parts"] = bounds[result["key"]]["extra_parts"]
                 results[result["key"]] = result
+                if store:
+                    store.save(result, directory)
                 log(f"[{len(results)}/{len(layouts)}] {layout} -> {result['status']}"
                     + (f" geomFAIL={result['report']['geometric_fail_count']}" if result["status"] == "ok"
                        else f" {result['message']}"))

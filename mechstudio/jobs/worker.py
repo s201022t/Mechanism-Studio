@@ -61,7 +61,7 @@ def main(argv: list[str]) -> int:
     if command == "run":
         request = json.loads((directory / "request.json").read_text(encoding="utf-8"))
         options = json.loads((directory / "options.json").read_text(encoding="utf-8"))
-        run_job(request, directory, **options)
+        run_job(request, directory, cache=Path(__file__).resolve().parents[2] / "out" / "cache", **options)
     elif command == "mesh":
         mesh(directory, argv[2])
     elif command == "import":
