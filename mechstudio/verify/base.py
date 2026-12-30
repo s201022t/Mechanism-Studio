@@ -7,6 +7,7 @@ generator's own hole lists are not used.
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 from ..cad import features, kernel
 from ..core.verification import Report, Status
@@ -56,6 +57,33 @@ def _thin_walls(solid, holes, min_wall, samples=24):
                 bad.append((hole.diameter, hole.point))
                 break
     return bad
+
+
+def _check_mounted_arm(design: Design, report: Report, everything) -> None:
+    if not design.extra_checks:
+        return
+    for check in design.extra_checks:
+        report.checks.append(replace(check, id=f"arm_{check.id}", title=f"アーム単体: {check.title}"))
+    own = {i.key for i in design.instance("servo")}
+    own |= {n for n in design.printed if n.startswith("arm_")}
+    own |= {s.name for s in design.fasteners if s.bench}
+    hits = set()
+    for name, shape in design.motion:
+        found = everything.hit(shape, VOLUME_EPS, lambda n, s: n not in own)
+        if found:
+            hits.add(f"{name.split(':')[1]} <- {found}")
+    low = min(kernel.bbox(shape)[0][2] for _, shape in design.motion)
+    report.add("arm_on_base_motion", "搭載した状態で、可動部が全可動域で本体・車輪と干渉せず地面に触れない",
+               not hits and low >= design.params.rules["min_ground_clearance"],
+               "; ".join(sorted(hits)[:6]) or "刻み姿勢の検査。下の最低高さ(mm)を参照", measured=round(low, 2),
+               required=design.params.rules["min_ground_clearance"])
+    jaws = [kernel.bbox(s)[1][1] for n, s in design.printed.items() if n.startswith("arm_finger")]
+    if jaws:
+        inside = design.facts["outline"][3] - max(jaws)
+        report.add("arm_reach", "グリッパーがつかめる位置", Status.UNKNOWN,
+                   f"指先はベース前端より {inside:.0f} mm 内側。つかむ対象の位置と大きさが未指定", measured=round(inside, 1))
+    for name, shape in design.motion:          # cables are kept out of the swept space too
+        everything.add(name, shape, 99)
 
 
 def verify(design: Design) -> Report:
@@ -181,6 +209,7 @@ def verify(design: Design) -> Report:
     assembly.check_fasteners(design, report)
     assembly.check_tool_access(design, report, everything)
     assembly.check_insertion(design, report, everything)
+    _check_mounted_arm(design, report, everything)
 
     thin = []
     for name, shape in printed.items():
@@ -220,6 +249,7 @@ def verify(design: Design) -> Report:
                measured=contact, inputs=p.evidence(f"{caster_id}.height", f"{tire_id}.outer_diameter"))
 
     weighted = [(kernel.volume(i.shape), kernel.center_of_volume(i.shape)) for i in design.instances if i.role != "tire"]
+    weighted += [(kernel.volume(s), kernel.center_of_volume(s)) for n, s in printed.items() if n.startswith("arm_")]
     total = sum(w for w, _ in weighted)
     cy = sum(w * c[1] for w, c in weighted) / total
     caster_y = design.instance("caster")[0].pose["centre"][1]
@@ -255,7 +285,7 @@ def verify(design: Design) -> Report:
 
     # symmetry of printed parts about x = 0
     if request.get("symmetry", "preferred") != "free":
-        union = [s for s in printed.values()]
+        union = [s for n, s in printed.items() if not n.startswith("arm_")]
         total = sum(kernel.volume(s) for s in union)
         shared = 0.0
         mirrored = [kernel.mirror_x(s) for s in union]

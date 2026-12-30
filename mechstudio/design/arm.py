@@ -242,7 +242,7 @@ def generate(request: dict, library: dict) -> dict:
     report.add("strength", "歯と部材の強度", Status.UNKNOWN, "未解析")
 
     facts = {"travel_mm": round(travel, 3), "used_stroke_mm": round(used_stroke, 3), "pitch_radius_mm": rp,
-             "rack_length_mm": round(x_end - x_start, 3), "required_teeth": need,
+             "rack_length_mm": round(x_end - x_start, 3), "used_stroke_mm": used_stroke, "required_teeth": need,
              "teeth": teeth, "teeth_chosen_by_engine": chosen}
     fasteners = []
     if built is not None:
@@ -267,6 +267,12 @@ def _sweep(report, p, servo, printed, components, built, used_stroke, rp, pitch)
                 carried.append((shape, movers[owner], screw.name))
             else:
                 static[screw.name] = shape
+    everything = [(n, s) for n, s in printed.items()] + list(components.items())
+    if built is not None:
+        everything += [(f.name, f.shape(p.rules)) for f in built.fasteners]
+    overlaps = [f"{a}/{b}" for i, (a, sa) in enumerate(everything) for b, sb in everything[i + 1:]
+                if kernel.interference_volume(sa, sb) > 0.05]
+    report.add("interference", "静止状態で部品・ネジが干渉しない", not overlaps, "; ".join(overlaps[:6]))
     steps = max(24, int(used_stroke / (pitch / 8)) + 1)
     worst_gear = worst_guide = worst_pair = 0.0
     for i in range(steps + 1):

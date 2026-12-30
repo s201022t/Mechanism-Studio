@@ -34,6 +34,7 @@ class Fastener:
     stage: int
     into: str = "plastic"       # plastic | component
     grub: bool = False          # headless set screw
+    bench: bool = False         # driven while the sub-assembly is still on the bench
 
     def shape(self, rules: dict):
         shank = kernel.cylinder(self.seat, self.direction, rules["m3_pilot"] / 2 - 0.05, self.length)

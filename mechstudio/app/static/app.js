@@ -147,6 +147,23 @@ function renderForm() {
     height.placeholder = '板の直下';
     rows.push(el('label', { className: 'row' }, el('span', { textContent: 'センサ下面の高さ mm' }), height));
   }
+  if (request.arm) {                       // the mechanism mounted on this base
+    const arm = request.arm;
+    const kind = el('select', {}, ...[['gripper', 'グリッパー'], ['slider', 'スライダー'], ['rack', 'ラック伸縮'], ['lift', '昇降リンク']]
+      .map(([v, t]) => el('option', { value: v, textContent: t })));
+    kind.value = arm.mechanism;
+    kind.onchange = () => {
+      arm.mechanism = kind.value;
+      if (kind.value === 'lift') { arm.lift_mm ??= 40; } else { arm.stroke_mm ??= 20; }
+      renderForm();
+    };
+    rows.push(el('label', { className: 'row' }, el('span', { textContent: 'アーム' }), kind));
+    const travel = arm.mechanism === 'lift' ? 'lift_mm' : 'stroke_mm';
+    for (const key of [travel, 'load_n']) {
+      rows.push(el('label', { className: 'row' }, el('span', { textContent: CONDITIONS[key] }),
+        numberInput(arm[key], (v) => { arm[key] = v; })));
+    }
+  }
   $('conditions').replaceChildren(...rows);
   renderOverrides();
 }
@@ -154,6 +171,7 @@ function renderForm() {
 // Every unverified or unknown number of the selected parts can be filled in.
 function renderOverrides(missing = []) {
   const ids = request.components ? request.components.map((c) => c.id) : [request.servo];
+  if (request.arm) ids.push(request.arm.servo);
   request.overrides ??= {};
   const rows = [];
   for (const id of ids) {

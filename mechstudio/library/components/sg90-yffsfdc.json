@@ -64,5 +64,21 @@
       "note": ""
     }
   },
-  "notes": []
+  "notes": [],
+  "ports": [
+    {
+      "name": "leads",
+      "face": "-x",
+      "at": [
+        -11.5,
+        10.0,
+        4.0
+      ],
+      "depth": 6,
+      "diameter": 4,
+      "bend_radius": null,
+      "confidence": "assumed",
+      "note": "lead exit side and height are not measured"
+    }
+  ]
 }

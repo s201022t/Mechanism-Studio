@@ -45,6 +45,8 @@ class Design:
     wires: list = field(default_factory=list)
     purchased: dict = field(default_factory=dict)       # name -> (shape, bom label)
     part_info: dict = field(default_factory=dict)       # printed name -> {stage, removal}
+    motion: list = field(default_factory=list)          # (name, shape) of moving parts over their travel
+    extra_checks: list = field(default_factory=list)    # results of sub-assemblies checked on their own
 
     def instance(self, role: str) -> list[Instance]:
         return [i for i in self.instances if i.role == role]
@@ -162,13 +164,13 @@ def _pack(items: list[Item], half_width: float, gap: float, one_per_row: bool) -
     rows: list[list[Item]] = []
     limit = 2 * half_width
     for item in items:
-        if item.span(0) > limit:
+        if item.span(0) > limit and item.role != "arm":     # an arm cannot be turned
             item.size = (item.size[1], item.size[0], item.size[2])
             item.rotated = True
         if item.span(0) > limit:
             raise DesignError(f"{item.key} is wider than the base", "no_solution")
         row = rows[-1] if rows else None
-        if row is not None and not one_per_row and sum(i.span(0) + gap for i in row) + item.span(0) <= limit:
+        if row is not None and not one_per_row and item.role != "arm" and sum(i.span(0) + gap for i in row) + item.span(0) <= limit:
             row.append(item)
         else:
             rows.append([item])
@@ -288,6 +290,12 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
     zone_items[layout["battery"]].append(items["battery"])
     for board in sorted(boards, key=lambda b: (-b.size[0] * b.size[1], b.key)):
         zone_items[layout["boards"]].append(board)
+    unit = None
+    if request.get("arm"):
+        from . import mount                     # imports the arm generator, which imports this module
+        unit = mount.Unit(request, library)
+    if unit:            # always the front-most row, so that it works ahead of the robot
+        zone_items["front"].append(Item("arm", "", "arm", unit.size, fixing="bolted"))
 
     placed: list[tuple[Item, float, float]] = []
     ends = {}
@@ -297,6 +305,13 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
             placed.append((item, x, sign * (start + y)))
         end = start + (depth - g if depth else 0.0)
         ends[zone] = end
+    if unit and deck:           # the arm is lowered in from above, so it must miss the deck
+        half_y = max(items["controller"].size[1] / 2, pillar_y + 5.0)
+        for index, (item, x, y) in enumerate(placed):
+            if item.role == "arm":
+                extra = max(0.0, half_y + g - (y - item.span(1) / 2))
+                placed[index] = (item, x, y + extra)
+                ends["front"] += extra
 
     # ---- controller standoffs -------------------------------------------
     hole_px = p.get(controller, "hole_pitch_x") if "hole_pitch_x" in p.component(controller).params else None
@@ -328,6 +343,13 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
     # Parts under the plate may lie beneath parts on top of it, so they only
     # have to avoid the things that reach through: strap slots and each other.
     under: list[tuple] = [] if deck else [_rect(x - 4, y - 4, x + 4, y + 4) for x, y in standoffs]
+    arm_at = next(((x, y) for item, x, y in placed if item.role == "arm"), None)
+    arm_holes = []
+    if unit:
+        cx = (unit.plate[0] + unit.plate[2]) / 2
+        cy = (unit.plate[1] + unit.plate[3]) / 2
+        arm_holes = [(arm_at[0] + hx - cx, arm_at[1] + hy - cy) for hx, hy in unit.holes]
+        under += [_rect(x - 4, y - 4, x + 4, y + 4) for x, y in arm_holes]
     for item, x, y in placed:
         if item.role == "battery":
             half = item.span(1) / 2 + 1.0
@@ -452,6 +474,12 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
     if controller_item.fixing == "captured" and deck:
         raise DesignError("a board without mounting holes cannot go on the deck yet", "no_solution")
 
+    if unit:                    # pilot holes for the screws that hold the arm
+        for x, y in arm_holes:
+            cuts.append(kernel.cylinder((x, y, plate_bottom - 1), (0, 0, 1), r["m3_pilot"] / 2, plate_t + 2))
+        half_x, half_y = unit.size[0] / 2, unit.size[1] / 2
+        keepout.append(_rect(arm_at[0] - half_x, arm_at[1] - half_y, arm_at[0] + half_x, arm_at[1] + half_y))
+
     # ---- footprints that must stay free of grid holes --------------------
     for item, x, y in placed:
         footprints.append(_rect(x - item.span(0) / 2, y - item.span(1) / 2,
@@ -492,7 +520,7 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
         limits = [p.get(request["printer"], f"build_{n}") for n in "xyz"]
         p.require_complete()
         split = _plan_split((-half_w, y_rear, half_w, y_front), limits, keepout, motor_zone, r,
-                            screw_holes=pillars + ([] if deck else standoffs)
+                            screw_holes=pillars + ([] if deck else standoffs) + arm_holes
                             + [f.seat[:2] for fixing in fixings for f in fixing.fasteners if not f.grub])
         if split:
             reach_screw = r["m3_counterbore"] / 2 + r["min_wall"]
@@ -693,6 +721,8 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
         design.part_info[f"wheel_{name}"] = {"stage": 5, "removal": ((side * 40.0, 0, 0),)}
         design.fasteners.append(set_screw)
     for item, x, y in placed:
+        if item.role == "arm":
+            continue
         z = plate_top + item.lift
         add_instance(item.key, item.component_id, item.role,
                      kernel.box(x - item.size[0] / 2, y - item.size[1] / 2, z,
@@ -722,6 +752,8 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
         "grid_holes": len(grid_points), "windows": len(windows), "controller_at": list(controller_at),
         "extension_standard": standard, "outline": [-half_w, y_rear, half_w, y_front],
     }
+    if unit:
+        unit.place(design, arm_at[0], arm_at[1], plate_top, plate_bottom)
     if split:
         _apply_split(design, split)
     wiring.route(design)

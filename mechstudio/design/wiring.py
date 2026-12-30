@@ -196,7 +196,7 @@ def obstacles(design) -> list:
     shapes += [i.shape for i in design.instances if i.role != "tire"]
     shapes += [s.shape(design.params.rules) for s in design.fasteners]
     shapes += [s for s, _ in design.purchased.values()]
-    return shapes + _rotating_envelopes(design)
+    return shapes + [s for _, s in design.motion] + _rotating_envelopes(design)
 
 
 def _attempt(grid, start, end, diameter, radius, cache, routed_cells, floor_z, wire) -> list | None:

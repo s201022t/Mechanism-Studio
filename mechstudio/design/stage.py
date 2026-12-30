@@ -7,6 +7,8 @@ The mounting holes follow the same 8 mm pitch as the base extension holes.
 """
 from __future__ import annotations
 
+import math
+
 from types import SimpleNamespace
 
 from ..cad import kernel
@@ -20,6 +22,8 @@ HEAD_ROOM = 4.0         # under the guide, for the end stop screw head
 POST_T = 6.0            # servo cradle walls
 RIB = 1.5
 PITCH = 8.0
+MOUNT_CLEAR_FRONT = 11.5   # guide wall to mounting hole: finger arms plus driver
+MOUNT_CLEAR_BACK = 5.5
 
 
 CARRIAGE_W = 16.0       # carriage / finger root along the rack
@@ -55,7 +59,7 @@ def _attachment(kind: str, x0: float, stroke: float, bottom: float, root: float,
         cuts.append(kernel.cylinder((x, front - 1, z_screw), (0, 1, 0), through, -front + 2))
         cuts.append(kernel.cylinder((x, front - 1, z_screw), (0, 1, 0), rules["m3_counterbore"] / 2,
                                     seat_y - front + 1))
-        rack_cuts.append(kernel.cylinder((x, -face_half - 1, z_screw), (0, 1, 0), pilot, 2 * face_half + 2))
+        rack_cuts.append(kernel.cylinder((x, -flange_half - 1, z_screw), (0, 1, 0), pilot, 2 * flange_half + 2))
         screws.append(((x, seat_y, z_screw), (0, 1, 0), standard_length(flange_half + 4.0 - 2.0 + 3.0), index))
     if kind == "slider":
         for x in (x0 + 4.0, x0 + CARRIAGE_W - 4.0):
@@ -104,6 +108,10 @@ class Cradle:
             clamp_cuts.append(kernel.cylinder((x, ymid, ly / 2 - 1), (0, 0, 1), through, 6))
             clamp_cuts.append(kernel.cylinder((x, ymid, seat_z), (0, 0, 1), rules["m3_counterbore"] / 2, 4))
         self.clamp = kernel.cut(bar, clamp_cuts)
+        # notches for the lead: which side it leaves on is not measured, so both walls get one
+        lead_y = yb + height / 2 + 10.0
+        for x0, x1 in ((x_left - POST_T, x_left), (x_right, x_right + POST_T)):
+            self.cuts.append(kernel.box(x0 - 2, lead_y - 3.0, -ly / 2 + 1.0, x1 + 2, lead_y + 3.0, ly / 2 + 1))
         self.fasteners = [Fastener(f"servo_clamp:screw_{i + 1}", (x, ymid, seat_z), (0, 0, -1), 8, 3)
                           for i, x in enumerate(screw_x)]
         self.instance = Instance(f"servo:{servo_id}", servo_id, "servo",
@@ -154,7 +162,9 @@ def build(servo_id: str, servo_body: tuple, offset: float, horn: dict | None, pa
     stop_x = -stroke / 2
     (rack_x0, _, _), (rack_x1, _, _) = kernel.bbox(rack)
     flanged = kernel.fuse([rack, kernel.box(rack_x0, -flange_half, bottom, rack_x1, flange_half, bottom + FLANGE_H)])
-    rack = kernel.cut(flanged, [kernel.cylinder((stop_x, 0, bottom - 1), (0, 0, 1), pilot, root - bottom - 0.2)])
+    stop_length = standard_length(wall + clear + 4.0)
+    stop_tip = floor_bottom + stop_length
+    rack = kernel.cut(flanged, [kernel.cylinder((stop_x, 0, bottom - 1), (0, 0, 1), pilot, stop_tip - bottom + 1.1)])
 
     attachment, attach_screws = None, []
     if kind != "rack":
@@ -170,7 +180,13 @@ def build(servo_id: str, servo_body: tuple, offset: float, horn: dict | None, pa
     y_back = cradle.y_back
     plate_x0 = min(-length / 2, cradle.x_range[0]) - PITCH
     plate_x1 = max(length / 2, cradle.x_range[1]) + PITCH
-    add = [kernel.box(plate_x0, -outer - PITCH, plate_bottom, plate_x1, y_back + PITCH, plate_top)]
+    # mounting holes on the 8 mm grid, in front of everything that moves and behind
+    # the servo cradle, so that a driver reaches them on the finished mechanism
+    front_y = math.floor((-outer - MOUNT_CLEAR_FRONT) / PITCH) * PITCH
+    back_y = math.ceil((y_back + MOUNT_CLEAR_BACK) / PITCH) * PITCH
+    plate_x0 = math.floor(plate_x0 / PITCH) * PITCH - PITCH / 2     # holes 4 mm in from the edge, on the grid
+    plate_x1 = math.ceil(plate_x1 / PITCH) * PITCH + PITCH / 2
+    add = [kernel.box(plate_x0, front_y - PITCH / 2, plate_bottom, plate_x1, back_y + PITCH / 2, plate_top)]
     # guide: floor, walls with a T groove, lips
     guide = kernel.box(-length / 2, -outer, floor_bottom, length / 2, outer, root)
     guide = kernel.cut(guide, [
@@ -187,14 +203,8 @@ def build(servo_id: str, servo_body: tuple, offset: float, horn: dict | None, pa
     add += cradle.add
     cuts = [kernel.box(-pier, -outer + 0.01, plate_bottom - 1, pier, outer - 0.01, plate_top + 0.005)]
     cuts += cradle.cuts
-    mounts = []
-    for x in (plate_x0 + PITCH / 2, plate_x1 - PITCH / 2):
-        for y in (-outer - PITCH / 2, y_back + PITCH / 2):
-            x_grid, y_grid = round(x / PITCH) * PITCH, round(y / PITCH) * PITCH
-            x_grid = min(max(x_grid, plate_x0 + 3.0), plate_x1 - 3.0)
-            y_grid = min(max(y_grid, -outer - PITCH + 3.0), y_back + PITCH - 3.0)
-            mounts.append((x_grid, y_grid))
-            cuts.append(kernel.cylinder((x_grid, y_grid, plate_bottom - 1), (0, 0, 1), through, PLATE_T + 2))
+    mounts = [(x, y) for x in (plate_x0 + PITCH / 2, plate_x1 - PITCH / 2) for y in (front_y, back_y)]
+    cuts += [kernel.cylinder((x, y, plate_bottom - 1), (0, 0, 1), through, PLATE_T + 2) for x, y in mounts]
     posts_top = None
     if kind == "gripper":                  # posts that carry the upper guide
         posts_top = -floor_bottom
@@ -206,7 +216,6 @@ def build(servo_id: str, servo_body: tuple, offset: float, horn: dict | None, pa
     frame = kernel.cut(kernel.fuse(add), cuts)
 
     clamp, fasteners, servo = cradle.clamp, list(cradle.fasteners), cradle.instance
-    stop_length = standard_length(wall + clear + 4.0)
     fasteners.append(Fastener("rack:stop_screw", (stop_x, 0, floor_bottom), (0, 0, 1), stop_length, 1.5))
     printed = {"frame": frame, "rack": rack, "servo_clamp": clamp, "pinion": pinion}
     info = {}

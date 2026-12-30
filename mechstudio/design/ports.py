@@ -58,6 +58,11 @@ def place(design, instance, name: str) -> Port | None:
         normal = (normal[0] * way, normal[1], normal[2])
     else:
         cx, cy, base = (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]
+        turn = instance.pose.get("turn")          # part of a sub-assembly turned about Z
+        if turn == 90:
+            u, v, normal = -v, u, (-normal[1], normal[0], normal[2])
+        elif turn == 180:
+            u, v, normal = -u, -v, (-normal[0], -normal[1], normal[2])
         if instance.pose.get("rotated"):
             u, v = -v, u
             normal = (-normal[1], normal[0], normal[2])
@@ -90,6 +95,7 @@ def connections(design) -> list[tuple]:
             result.append((sensor, "signal", adc, (f"in{index + 1}",)))
         else:
             result.append((sensor, "signal", controller, ("gpio",)))
+    result += [(s, "leads", controller, ("gpio",)) for s in by_role.get("servo", [])]
     result += [(b, "bus", controller, ("maker_a", "maker_b")) for b in boards
                if design.params.component(b.component_id).category != "breadboard"]
     return result

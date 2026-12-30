@@ -190,6 +190,8 @@ def check_tool_access(design, report: Report, everything: Bodies) -> None:
     r = design.params.rules
     blocked = []
     for screw in design.fasteners:
+        if screw.bench:            # access was checked on the sub-assembly by itself
+            continue
         back = tuple(-c for c in screw.direction)
         outer = 0.0 if screw.grub else r["m3_head_height"]
         start = tuple(screw.seat[i] + (outer + 0.05) * back[i] for i in range(3))
