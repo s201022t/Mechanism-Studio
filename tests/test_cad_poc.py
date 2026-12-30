@@ -1,4 +1,5 @@
 """Gate 1 POC: numeric dimensions, STEP/STL round trip, repeatability."""
+import math
 import struct
 
 import pytest
@@ -73,6 +74,23 @@ def test_interference_and_distance():
     assert kernel.interference_volume(a, kernel.box(9, 0, 0, 12, 10, 10)) == pytest.approx(100)
     assert kernel.interference_volume(a, kernel.box(10, 0, 0, 12, 10, 10)) == 0
     assert kernel.min_distance(a, kernel.box(13, 0, 0, 15, 10, 10)) == pytest.approx(3)
+
+
+def test_mesh_probe_agrees_with_exact_classifier():
+    import random
+
+    solid = kernel.solids(kernel.cut(plate_with_holes(), [kernel.cylinder((-40, 5, 2), (1, 0, 0), 1.3, 80)]))[0]
+    exact, fast = features.SolidProbe(solid), features.MeshProbe(solid)
+    generator = random.Random(7)
+    points = [(generator.uniform(-31, 31), generator.uniform(-21, 21), generator.uniform(-0.5, 4.5))
+              for _ in range(3000)]
+    # also points 0.02 mm either side of bore surfaces, as used by the wall check
+    for radius in (1.68, 1.72):
+        points += [(24 + radius * math.cos(a / 7), 12 + radius * math.sin(a / 7), 0.7) for a in range(44)]
+    disagreements = [p for p in points if exact.inside(p) != fast.inside(p)]
+    # only points closer to the surface than the mesh deflection may differ
+    assert all(kernel.surface_distance(solid, p) <= fast.deflection for p in disagreements)
+    assert len(disagreements) <= 2
 
 
 def test_corrupt_step_is_an_error(tmp_path):

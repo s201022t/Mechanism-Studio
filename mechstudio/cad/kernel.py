@@ -13,6 +13,7 @@ from OCP.BRep import BRep_Builder
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
 from OCP.BRepBndLib import BRepBndLib
 from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon,
+                                BRepBuilderAPI_MakeVertex,
                                 BRepBuilderAPI_Transform)
 from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
@@ -181,6 +182,12 @@ def min_distance(a: TopoDS_Shape, b: TopoDS_Shape) -> float:
     if not probe.IsDone():
         raise CadError("distance computation failed")
     return probe.Value()
+
+
+def surface_distance(shape: TopoDS_Shape, point: Vec) -> float:
+    """Distance from a point to the boundary of a shape (0 only on the surface)."""
+    vertex = BRepBuilderAPI_MakeVertex(gp_Pnt(*point)).Vertex()
+    return min_distance(vertex, compound(faces(shape)))
 
 
 def read_step(path: str | Path) -> TopoDS_Shape:

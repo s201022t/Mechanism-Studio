@@ -37,7 +37,7 @@ def _find_hole(holes, point, axis, d_min, d_max, reach=1.05, tolerance=0.05):
 def _thin_walls(solid, holes, min_wall, samples=24):
     """Holes around which material is missing at min_wall (sampled mid-bore)."""
     bad = []
-    probe = features.SolidProbe(solid)
+    probe = features.MeshProbe(solid)
     for hole in holes:
         axis = hole.axis
         helper = (1.0, 0.0, 0.0) if abs(axis[0]) < 0.9 else (0.0, 1.0, 0.0)

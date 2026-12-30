@@ -116,6 +116,46 @@ class SolidProbe:
         return self._classifier.State() == TopAbs_IN
 
 
+class MeshProbe:
+    """Fast point-in-solid test against a fine triangulation of one solid.
+
+    Vertical ray parity with triangles binned in XY. The triangulation deviates
+    at most ``deflection`` from the B-rep, so callers must not rely on points
+    closer to the surface than that (see tests/test_cad_poc.py).
+    """
+
+    def __init__(self, solid: TopoDS_Shape, deflection: float = 0.008, cell: float = 2.0):
+        data = kernel.mesh(solid, deflection)
+        pos, idx = data["positions"], data["indices"]
+        self.deflection, self._cell = deflection, cell
+        self._bins: dict[tuple[int, int], list] = {}
+        for t in range(0, len(idx), 3):
+            (ax, ay, az), (bx, by, bz), (cx, cy, cz) = (pos[3 * v:3 * v + 3] for v in idx[t:t + 3])
+            det = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+            if abs(det) < 1e-12:
+                continue                          # vertical triangle: parallel to the ray
+            triangle = (cx, cy, (by - cy) / det, (cx - bx) / det, (cy - ay) / det, (ax - cx) / det, az, bz, cz)
+            for i in range(int(min(ax, bx, cx) // cell), int(max(ax, bx, cx) // cell) + 1):
+                for j in range(int(min(ay, by, cy) // cell), int(max(ay, by, cy) // cell) + 1):
+                    self._bins.setdefault((i, j), []).append(triangle)
+
+    def inside(self, point: tuple[float, float, float]) -> bool:
+        # a tiny irrational offset keeps the ray off shared edges and vertices
+        x, y, z = point[0] + 1.3713e-5, point[1] + 2.9171e-5, point[2]
+        above = 0
+        for cx, cy, a, b, c, d, z1, z2, z3 in self._bins.get((int(x // self._cell), int(y // self._cell)), ()):
+            dx, dy = x - cx, y - cy
+            u = a * dx + b * dy
+            if u < 0.0:
+                continue
+            v = c * dx + d * dy
+            if v < 0.0 or u + v > 1.0:
+                continue
+            if u * z1 + v * z2 + (1.0 - u - v) * z3 > z:
+                above += 1
+        return above % 2 == 1
+
+
 def mirror_symmetry(shape: TopoDS_Shape, axis: int, tolerance: float = 0.05) -> float:
     """Fraction (0..1) of surface mesh area whose mirror image lies on the surface.
 
