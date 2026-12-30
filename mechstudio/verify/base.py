@@ -77,13 +77,64 @@ def _check_mounted_arm(design: Design, report: Report, everything) -> None:
                not hits and low >= design.params.rules["min_ground_clearance"],
                "; ".join(sorted(hits)[:6]) or "刻み姿勢の検査。下の最低高さ(mm)を参照", measured=round(low, 2),
                required=design.params.rules["min_ground_clearance"])
-    jaws = [kernel.bbox(s)[1][1] for n, s in design.printed.items() if n.startswith("arm_finger")]
-    if jaws:
-        inside = design.facts["outline"][3] - max(jaws)
-        report.add("arm_reach", "グリッパーがつかめる位置", Status.UNKNOWN,
-                   f"指先はベース前端より {inside:.0f} mm 内側。つかむ対象の位置と大きさが未指定", measured=round(inside, 1))
+    _check_reach(design, report, everything)
+    _check_grasp(design, report, everything)
     for name, shape in design.motion:          # cables are kept out of the swept space too
         everything.add(name, shape, 99)
+
+
+def _check_reach(design: Design, report: Report, everything) -> None:
+    """How far the working end gets ahead of the robot, measured on the moving solids."""
+    info = design.facts.get("arm")
+    if not info or info["mechanism"] == "lift":
+        return
+    ends = {"gripper": ("finger",), "rack": ("rack",), "slider": ("carriage",)}[info["mechanism"]]
+    tips = [kernel.bbox(s)[1][1] for n, s in design.motion if n.split(":")[1].startswith(ends)]
+    if not tips:
+        return
+    ahead = max(tips) - design.facts["outline"][3]
+    wanted = info["turn"] != 180 or info["mechanism"] == "gripper"
+    report.add("arm_reach", "動作端がベース前端より前に出る", ahead > 0 if wanted else Status.NOT_APPLICABLE,
+               f"前端より {ahead:.1f} mm" if wanted else "横向き動作の指定", measured=round(ahead, 1), required=0,
+               critical=False)
+
+
+def _check_grasp(design: Design, report: Report, everything) -> None:
+    """Approach, close on, and release a box standing on the floor in front of the robot."""
+    info = design.facts.get("arm") or {}
+    jaw = info.get("jaw")
+    if not jaw:
+        return
+    target = info.get("object")
+    if not target:
+        report.add("arm_grasp", "対象物への接近・把持・解放", Status.UNKNOWN, "つかむ対象の寸法(arm.object)が未指定")
+        return
+    width, depth, height = (float(target.get(k, 0)) for k in ("width_mm", "depth_mm", "height_mm"))
+    y_mid = sum(jaw["y"]) / 2
+    problems = []
+    opening = 2 * jaw["half_open"]
+    squeeze = (opening - width) / 2                     # travel of each jaw until it touches
+    if not 0 < squeeze <= jaw["stroke"] + 1e-6 or opening - width < 1.0:
+        problems.append(f"対象幅 {width:g} mm は指の開き {opening - 2 * jaw['stroke']:.0f}〜{opening:.0f} mm に合わない")
+    if height < jaw["z_low"] + 3.0:
+        problems.append(f"対象の高さ {height:g} mm は指の下端 {jaw['z_low']:.1f} mm に届かない")
+    body = kernel.box(jaw["x"] - width / 2, y_mid - depth / 2, 0.05,
+                      jaw["x"] + width / 2, y_mid + depth / 2, height)
+    if not problems:
+        for distance in (0.0, 2.0, 5.0, 10.0, 18.0, 30.0, depth + 45.0):    # the robot drives up to it
+            hit = everything.hit(kernel.translate(body, (0, distance, 0)), VOLUME_EPS)
+            if hit:
+                problems.append(f"接近または解放で {hit} に当たる(手前 {distance:g} mm)")
+                break
+    if not problems:
+        for name, way in (("arm_finger_lower", -1), ("arm_finger_upper", 1)):
+            touched = kernel.translate(design.printed[name], (way * (squeeze + 0.05), 0, 0))
+            if kernel.min_distance(touched, body) > 1e-3:
+                problems.append(f"{name} が閉じても対象に触れない")
+    report.add("arm_grasp", "対象物へ接近し、挟んで、開いて離れる形状上の成立", not problems,
+               "; ".join(problems) or "直線接近。把持力と滑り、持上げは含まない",
+               measured={"object": [width, depth, height], "jaw_travel": round(squeeze, 2)})
+    report.add("arm_grip_force", "把持力と対象の保持", Status.UNKNOWN, "サーボトルク、指の剛性、摩擦が未登録")
 
 
 def verify(design: Design) -> Report:

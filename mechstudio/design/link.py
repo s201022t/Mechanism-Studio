@@ -73,7 +73,9 @@ def build(servo_id: str, servo_body: tuple, offset: float, horn: dict | None, pa
     y0, y1 = half + GAP, yb - 2.2
     plate_x0 = min(column_x0, cradle.x_range[0]) - PITCH
     plate_x1 = max(cradle.x_range[1], 16.0) + PITCH
-    plate_y0, plate_y1 = y0 - PITCH, cradle.y_back + PITCH
+    # front mounting holes clear of the links and end plate, so a driver reaches them on a finished lift
+    plate_y0 = math.floor((front - 5.5) / PITCH) * PITCH - PITCH / 2
+    plate_y1 = cradle.y_back + PITCH
     add = [kernel.box(plate_x0, plate_y0, plate_bottom, plate_x1, plate_y1, plate_top),
            kernel.box(column_x0, y0, plate_top - 0.01, column_x1, y1, d + 5.0),
            kernel.box(column_x1 - 0.01, y0, d - 5.0, 5.0, y1, d + 5.0)] + cradle.add

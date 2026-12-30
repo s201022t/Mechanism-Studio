@@ -64,6 +64,18 @@ def required_teeth(stroke: float, module: float, angle_deg: float) -> int:
     return math.ceil(stroke / (math.pi * module * angle_deg / 360.0) - 1e-9)
 
 
+def _speed(report, p, servo: str, degrees: float, limit) -> None:
+    """Time for one full movement, from the servo's rated seconds per 60 degrees."""
+    rated = p.value(servo, "speed_s_per_60")
+    if rated is None:
+        report.add("drive_speed", "動作時間", Status.UNKNOWN, "サーボの速度(秒/60°)が未登録", required=limit)
+        return
+    seconds = rated.value * degrees / 60.0
+    report.add("drive_speed", "無負荷速度から求めた片道の動作時間", limit is None or seconds <= limit,
+               "無負荷の公称値。荷重があると遅くなる", measured=round(seconds, 2), required=limit,
+               inputs=p.evidence(f"{servo}.speed_s_per_60"))
+
+
 def generate_lift(request: dict, library: dict) -> dict:
     """Parallel four-bar lift: build it and verify it through its whole swing."""
     p, rules = make_rules_only(request, library, ARM_RULES)
@@ -97,6 +109,7 @@ def generate_lift(request: dict, library: dict) -> dict:
                    "リンク水平時(最不利)。自重は含まない", measured=round(force, 2), required=load,
                    inputs=p.evidence(f"{servo}.torque", "rule:gear_efficiency"))
 
+    _speed(report, p, servo, 2 * swing, request.get("max_time_s"))
     rules_shapes = {f.name: f.shape(rules) for f in built.fasteners}
     static = [printed["frame"], printed["servo_clamp"], built.instances[0].shape]
     static += [s for n, s in rules_shapes.items() if not n.startswith("coupler:")]
@@ -171,8 +184,16 @@ def generate(request: dict, library: dict) -> dict:
         raise DesignError("mechanism must be 'rack', 'slider', 'gripper' or 'lift'", "missing_input", ["mechanism"])
     if kind == "gripper" and teeth % 2:
         raise DesignError("a gripper needs an even number of teeth so both racks mesh", "no_solution")
+    reach_mm, drop_mm = request.get("reach_mm", 0.0), request.get("jaw_drop_mm", 0.0)
+    for name, value in (("reach_mm", reach_mm), ("jaw_drop_mm", drop_mm)):
+        if not isinstance(value, (int, float)) or isinstance(value, bool) or not 0 <= value <= 150:
+            raise DesignError(f"{name} must be 0..150", "missing_input", [name])
     # the pinion needs about two pitches of teeth on each side of its axis
     x_start, x_end = stage.rack_start(kind, used_stroke, -used_stroke - 2.5 * pitch), 2.5 * pitch
+    if kind == "rack":
+        x_end += reach_mm                     # the free end of a rack is what reaches out
+    elif kind == "slider":
+        x_start -= reach_mm
     pitch_z = -rp
     root = pitch_z - 1.25 * module
     bottom = root - rack_h
@@ -211,6 +232,7 @@ def generate(request: dict, library: dict) -> dict:
                    "歯車効率は仮定値", measured=round(force, 2), required=load,
                    inputs=p.evidence(f"{servo}.torque", "rule:gear_efficiency"))
 
+    _speed(report, p, servo, min(angle, math.degrees(used_stroke / rp)), request.get("max_time_s"))
     shaft = p.value(servo, "shaft_offset")
     offset = None if shaft is None else shaft.value
     built = None
@@ -223,7 +245,8 @@ def generate(request: dict, library: dict) -> dict:
         components = {"servo": servo_shape}
     else:
         built = stage.build(servo, tuple(body), offset, request.get("horn"), p, rules, pinion, rack,
-                            used_stroke, root, bottom, face_w, kind)
+                            used_stroke, root, bottom, face_w, kind,
+                            reach_mm if kind == "gripper" else 0.0, drop_mm)
         printed = built.printed
         components = {"servo": built.instances[0].shape}
 

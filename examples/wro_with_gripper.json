@@ -69,6 +69,11 @@
       "thickness": 2,
       "height": 5
     },
-    "mechanism": "gripper"
+    "mechanism": "gripper",
+    "object": {
+      "width_mm": 20,
+      "depth_mm": 20,
+      "height_mm": 30
+    }
   }
 }

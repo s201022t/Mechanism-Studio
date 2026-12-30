@@ -37,8 +37,15 @@ class Unit:
             raise DesignError(f"the arm has no mount: {wanted.get('servo')}.shaft_offset is unknown",
                               "missing_input", [f"{wanted.get('servo')}.shaft_offset"])
         self.built, self.request = built, wanted
-        self.lift = wanted.get("mechanism") == "lift"
-        self.turn = 90 if self.lift else 180          # the working side faces +y
+        self.kind = wanted.get("mechanism", "rack")
+        self.lift = self.kind == "lift"
+        # the working side faces +y: a rack or carriage travels fore and aft unless asked to work sideways
+        forward = wanted.get("direction", "forward")
+        if forward not in ("forward", "side"):
+            raise DesignError("arm.direction must be 'forward' or 'side'", "missing_input", ["arm.direction"])
+        self.turn = 90 if self.lift else {"rack": 90, "slider": 270}.get(self.kind, 180)
+        if forward == "side" and self.kind in ("rack", "slider"):
+            self.turn = 180
         holes = [self._turned(x, y) for x, y in built.facts["mount_holes"]]
         self.holes = holes
         self.bottom = built.facts["plate_bottom"]
@@ -54,7 +61,29 @@ class Unit:
         self.size = (self.plate[2] - self.plate[0], self.plate[3] - self.plate[1], height)
 
     def _turned(self, x: float, y: float) -> tuple[float, float]:
-        return (-y, x) if self.turn == 90 else (-x, -y)
+        return {90: (-y, x), 180: (-x, -y), 270: (y, -x)}[self.turn]
+
+    def reaching(self, request: dict, library: dict, centre_y: float, front_y: float,
+                 plate_top: float, ground_clearance: float) -> "Unit":
+        """The same arm, lengthened so that its working end passes the front of the base."""
+        if self.lift:
+            return self
+        facts = self.built.facts
+        dy = centre_y - (self.plate[1] + self.plate[3]) / 2
+        wanted = dict(request["arm"])
+        travel = self.stage["facts"]["used_stroke_mm"]
+        if self.kind == "gripper":
+            if "reach_mm" not in wanted:            # far enough that the object stands clear of the plate
+                depth = float((wanted.get("object") or {}).get("depth_mm", 20.0))
+                back = front_y + 2.0 + max(0.0, depth / 2 - 3.0)
+                wanted["reach_mm"] = round(max(0.0, back - (dy - facts["jaw_back_y"])), 1)
+            if "jaw_drop_mm" not in wanted:         # down to the ground clearance, where objects stand
+                axis_height = plate_top - self.bottom
+                wanted["jaw_drop_mm"] = round(max(0.0, axis_height - ground_clearance - 0.5), 1)
+        elif self.turn != 180 and "reach_mm" not in wanted:
+            tip = facts["rack_ends"][1] + travel if self.kind == "rack" else -facts["rack_ends"][0]
+            wanted["reach_mm"] = round(max(0.0, front_y + 10.0 - dy - tip), 1)
+        return Unit({**request, "arm": wanted}, library)
 
     def poses(self):
         """(name, shape) of the moving parts at samples over the whole travel."""
@@ -109,4 +138,15 @@ class Unit:
         design.motion = [(name, move(shape)) for name, shape in self.poses()]
         design.animation = animation.placed(animation.of(self.stage), self.turn, (dx, dy, dz), "arm_")
         design.extra_checks = list(self.stage["report"].checks)
+        design.facts["arm"] = {"mechanism": self.kind, "turn": self.turn,
+                               "reach_mm": self.request.get("reach_mm", 0.0),
+                               "jaw_drop_mm": self.request.get("jaw_drop_mm", 0.0),
+                               "object": self.request.get("object")}
+        if self.kind == "gripper":
+            f = self.built.facts
+            design.facts["arm"]["jaw"] = {
+                "x": dx, "y": sorted((dy - f["jaw_back_y"] + self.request.get("reach_mm", 0.0),
+                                      dy - f["jaw_front_y"])),
+                "z_low": dz + f["jaw_low_z"], "half_open": f["jaw_half_open"],
+                "stroke": self.stage["facts"]["used_stroke_mm"]}
         design.params.used.update(self.stage["params"].used)

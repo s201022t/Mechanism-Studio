@@ -61,6 +61,8 @@ def place(design, instance, name: str) -> Port | None:
         turn = instance.pose.get("turn")          # part of a sub-assembly turned about Z
         if turn == 90:
             u, v, normal = -v, u, (-normal[1], normal[0], normal[2])
+        elif turn == 270:
+            u, v, normal = v, -u, (normal[1], -normal[0], normal[2])
         elif turn == 180:
             u, v, normal = -u, -v, (-normal[0], -normal[1], normal[2])
         if instance.pose.get("rotated"):

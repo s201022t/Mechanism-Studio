@@ -27,7 +27,8 @@ def test_arm_is_part_of_the_robot_and_passes_geometry(combined, tmp_path):
     assert set(failed) <= {"support_balance"}, failed
     assert checks["arm_on_base_motion"]["geometric"] == "PASS"
     assert checks["arm_motion_clearance"]["geometric"] == "PASS"
-    assert checks["arm_reach"]["status"] == "UNKNOWN"
+    assert checks["arm_reach"]["geometric"] == "PASS" and checks["arm_grasp"]["geometric"] == "PASS"
+    assert checks["arm_grip_force"]["status"] == "UNKNOWN"
     assert sum(1 for s in design.fasteners if s.name.startswith("arm_mount:")) == 4
     servo_wire = next(w for w in design.wires if w["from"].startswith("servo:"))
     assert servo_wire["points"] and not servo_wire["problem"]
@@ -71,3 +72,13 @@ def test_long_robot_is_split_twice_and_every_piece_fits():
         assert len(kernel.solids(design.printed[name])) == 1
         assert max(kernel.size(design.printed[name])) <= 180 + 1e-6
     assert sum(1 for s in design.fasteners if s.name.startswith("split:")) == 4
+
+
+@pytest.mark.parametrize("target, reason", [({"width_mm": 60, "depth_mm": 20, "height_mm": 30}, "開き"),
+                                            ({"width_mm": 20, "depth_mm": 20, "height_mm": 4}, "届かない")])
+def test_object_the_gripper_cannot_take_is_reported(target, reason):
+    wanted = json.loads(json.dumps(REQUEST))
+    wanted["arm"]["object"] = target
+    result, _ = search.evaluate(wanted, LIBRARY, DECK)
+    grasp = next(c for c in result["report"]["checks"] if c["id"] == "arm_grasp")
+    assert grasp["geometric"] == "FAIL" and reason in grasp["message"]

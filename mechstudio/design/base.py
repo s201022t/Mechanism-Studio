@@ -371,7 +371,6 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
         cx = (unit.plate[0] + unit.plate[2]) / 2
         cy = (unit.plate[1] + unit.plate[3]) / 2
         arm_holes = [(arm_at[0] + hx - cx, arm_at[1] + hy - cy) for hx, hy in unit.holes]
-        under += [_rect(x - 4, y - 4, x + 4, y + 4) for x, y in arm_holes]
     for item, x, y in placed:
         if item.role == "battery":
             half = item.span(1) / 2 + 1.0
@@ -425,11 +424,48 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
             if not screwed_sensor and sensor.size[2] + fixtures.LIP_T > plate_bottom - r["min_ground_clearance"]:
                 raise DesignError("line sensor does not fit under the plate", "no_solution")
             sensor_places.append((sensor, x, sensor_y + behind / 2))
+        solid = []                                # where the plate itself is used by the sensors
         if screwed_sensor:                        # the plug space under the plate is taken too
             under.append(_rect(-span / 2, sensor_y - depth / 2, span / 2, sensor_y + depth / 2))
+            for item, x, y in sensor_places:
+                front = y + item.size[1] / 2
+                slot_y = front - item.size[1] - (behind - 8.0) - 4.0
+                solid.append(_rect(x - item.size[0] / 2 - 2, front - 17, x + item.size[0] / 2 + 2, front + 2))
+                solid.append(_rect(x - 6, slot_y - 5, x + 6, slot_y + 5))
+
+    if unit:        # the arm goes as far forward as its screws allow, sharing the plate with parts under it
+        index = next(i for i, (item, _, _) in enumerate(placed) if item.role == "arm")
+        item, x, y = placed[index]
+        half = item.span(1) / 2
+        cx, cy = (unit.plate[0] + unit.plate[2]) / 2, (unit.plate[1] + unit.plate[3]) / 2
+        taken = list(under)
+        if screwed_sensor:          # plugs hang below the plate and do not get in the way of a pilot hole
+            taken = [o for o in taken if o != _rect(-span / 2, sensor_y - depth / 2,
+                                                    span / 2, sensor_y + depth / 2)] + solid
+
+        def holes_at(at):
+            return [(x + hx - cx, at + hy - cy) for hx, hy in unit.holes]
+
+        def free(at):
+            return not any(rect[0] < a + 4 and a - 4 < rect[2] and rect[1] < b + 4 and b - 4 < rect[3]
+                           for a, b in holes_at(at) for rect in taken)
+
+        lowest = y                                  # never back into the parts behind it
+        wanted = max(lowest, ends["front"] - half)
+        candidates = [wanted - k for k in range(int(wanted - lowest) + 1)]
+        candidates += [wanted + k for k in range(1, 120)]
+        chosen = next((c for c in candidates if free(c)), None)
+        if chosen is None:
+            raise DesignError("the arm's screws collide with parts under the plate", "no_solution")
+        placed[index] = (item, x, chosen)
+        ends["front"] = max(ends["front"], chosen + half)
+        arm_at = (x, chosen)
+        arm_holes = holes_at(chosen)
 
     y_front = ends["front"] + r["edge_margin"]
     y_rear = -(ends["rear"] + r["edge_margin"])
+    if unit:                # now that the front edge is known, lengthen the arm to work beyond it
+        unit = unit.reaching(request, library, arm_at[1], y_front, plate_top, r["min_ground_clearance"])
 
     design = Design(request, p, dict(layout))
     keepout: list[tuple] = []
