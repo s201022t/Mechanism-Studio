@@ -265,7 +265,10 @@ def _attempt(grid, start, end, diameter, radius, cache, routed_cells, floor_z, w
     head = [start.exit, along(start, 1.5), along(start, 3.0)]
     tail = [along(end, 3.0), along(end, 1.5), end.exit]
     body = resample([head[-1]] + middle + [tail[0]], 3.0)
-    return smooth(grid, blocked, head[:-1] + body + tail[1:], floor, fixed=3, radius=radius)
+    line = smooth(grid, blocked, head[:-1] + body + tail[1:], floor, fixed=3, radius=radius)
+    # the grid is coarse: never let the bundle hang below the ground clearance because of rounding
+    lowest = floor_z + diameter / 2
+    return line[:3] + [(x, y, max(z, lowest)) for x, y, z in line[3:-3]] + line[-3:]
 
 
 def route(design) -> None:
@@ -310,9 +313,11 @@ def route(design) -> None:
             wire.update(to_port=end.name, diameter=diameter, bend_radius=required, problem="",
                         confidence=[start.confidence, end.confidence])
             line = _attempt(grid, start, end, diameter, radius, cache, routed_cells, floor_z, wire)
-            if line and _clips(line, diameter / 2, printed):      # plan again with more room
+            for extra in (0.8, 1.6):                              # plan again with more room
+                if not line or not _clips(line, diameter / 2, printed):
+                    break
                 wire["problem"] = ""
-                line = _attempt(grid, start, end, diameter, radius, cache, routed_cells, floor_z, wire, 0.8) or line
+                line = _attempt(grid, start, end, diameter, radius, cache, routed_cells, floor_z, wire, extra) or line
             if line:
                 break
         if not line:

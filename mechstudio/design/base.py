@@ -164,8 +164,12 @@ def _footprint(params: Params, component_id: str, role: str, index: int) -> Item
     return Item(key, component_id, role, size, fixing=fixing)
 
 
-def _pack(items: list[Item], half_width: float, gap: float, one_per_row: bool) -> tuple[list, float]:
-    """Centred shelf packing. Returns [(item, x_centre, y_offset)] and total depth."""
+def _pack(items: list[Item], half_width: float, gap: float, mirrored: bool) -> tuple[list, float]:
+    """Centred shelf packing. Returns [(item, x_centre, y_offset)] and total depth.
+
+    ``mirrored`` keeps every row left/right symmetric: one part on the centre
+    line, or two of the same part side by side.
+    """
     rows: list[list[Item]] = []
     limit = 2 * half_width
     for item in items:
@@ -175,7 +179,9 @@ def _pack(items: list[Item], half_width: float, gap: float, one_per_row: bool) -
         if item.span(0) > limit:
             raise DesignError(f"{item.key} is wider than the base", "no_solution")
         row = rows[-1] if rows else None
-        if row is not None and not one_per_row and item.role != "arm" and sum(i.span(0) + gap for i in row) + item.span(0) <= limit:
+        joins = not mirrored or (row is not None and len(row) == 1 and row[0].component_id == item.component_id
+                                 and row[0].size == item.size)
+        if row is not None and joins and item.role != "arm" and sum(i.span(0) + gap for i in row) + item.span(0) <= limit:
             row.append(item)
         else:
             rows.append([item])

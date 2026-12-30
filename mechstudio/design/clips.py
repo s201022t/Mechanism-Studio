@@ -10,6 +10,7 @@ import math
 
 from ..cad import kernel
 from ..verify.assembly import bodies_of
+from . import wiring
 
 SPACING = 35.0          # wanted distance between supports along a wire
 ALONG = 4.0             # post size along the wire
@@ -65,6 +66,7 @@ def place(design) -> None:
     screws = {way: [(f.seat[0], f.seat[1]) for f in design.fasteners if f.direction[2] * way < -0.5]
               for way in (1, -1)}
     wires = [(w["name"], w) for w in design.wires if w["points"]]
+    chords = {n: wiring.resample(w["points"], 6.0) if len(w["points"]) > 3 else w["points"] for n, w in wires}
     added: dict[str, list] = {n: [] for n in plates}
     strict = design.request.get("symmetry") == "strict"      # then every post needs its twin
 
@@ -96,10 +98,10 @@ def place(design) -> None:
         if everything.hit(post, 0.01, lambda n, s: not n.startswith("base_")):
             return None
         for other, wire in wires:
-            if other == wire_name:
-                continue
             radius = wire["diameter"] / 2
-            for p, q in zip(wire["points"], wire["points"][1:]):
+            # the chords the verifier sweeps; a post on a bend would cut into its own wire too
+            line = chords[other]
+            for p, q in zip(line, line[1:]):
                 if any(max(p[i], q[i]) + radius < lo[i] or min(p[i], q[i]) - radius > hi[i] for i in range(3)):
                     continue
                 length = math.dist(p, q)

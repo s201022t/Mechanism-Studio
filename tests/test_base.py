@@ -166,3 +166,23 @@ def test_reexport_leaves_no_part_of_an_earlier_candidate(design, tmp_path):
     other.printed = {"only_part": kernel.box(0, 0, 0, 5, 5, 5)}
     search.export(other, {"layout": LAYOUT}, tmp_path)
     assert sorted(p.name for p in tmp_path.glob("*.step")) == ["keep.step", "only_part.step"]
+
+
+def test_strict_symmetry_pairs_identical_boards_side_by_side():
+    data = request(symmetry="strict")
+    for entry in data["components"]:
+        if entry["id"] == "adafruit-ads7128":
+            entry["count"] = 2
+    built = base.generate(data, LIBRARY, {**LAYOUT, "controller": "deck", "battery": "rear", "boards": "rear"})
+    boards = [i.pose["centre"] for i in built.instances if i.component_id == "adafruit-ads7128"]
+    assert boards[0][0] == -boards[1][0] != 0 and boards[0][1] == boards[1][1]
+    assert checks(verify(built))["symmetry"].measured > 0.9999
+
+
+@pytest.mark.parametrize("layout", [
+    {"controller": "deck", "rotate_controller": False, "battery": "front", "boards": "rear", "caster": "front"},
+    {"controller": "deck", "rotate_controller": False, "battery": "rear", "boards": "front", "caster": "rear"},
+])
+def test_wire_posts_never_cut_into_their_own_wire(layout):
+    found = checks(verify(base.generate(request(), LIBRARY, layout)))
+    assert "<- base" not in found["cable_clearance"].message
