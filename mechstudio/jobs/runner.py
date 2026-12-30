@@ -13,7 +13,7 @@ from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from pathlib import Path
 
 from ..cad import kernel
-from ..design import arm, base, display, search
+from ..design import animation, arm, base, display, search
 from ..design.params import DesignError
 from ..library.store import load_library
 
@@ -75,6 +75,9 @@ def run_arm_job(request: dict, directory: Path, library: dict) -> dict:
                               "printed_volume_cm3": round(volume / 1000, 1)}}
         state.update(status="completed", results=[result], done=1, best=key, message="生成しました")
         search.export_mechanism(stage, request, result, directory / "best")
+        color = library[request["servo"]].color
+        display.write_mesh(directory / f"mesh-{key}.json", stage["printed"],
+                           {n: (s, color, n) for n, s in stage["components"].items()}, animation.of(stage), {})
     _write(directory / "job.json", state)
     return state
 
@@ -135,6 +138,11 @@ def run_job(request: dict, directory: Path, *, time_limit: float = 600, max_cand
         return (not bound.get("balanced", True), *(order if priority == "size" else order[::-1]))
 
     pending.sort(key=likely)
+    # start with the most likely layout of each controller position: the short ones
+    # are not always sound, and a first good design should not wait for all of them
+    leads = list({l["controller"]: l for l in reversed(pending)}.values())[::-1]
+    leads.sort(key=likely)
+    pending = leads + [l for l in pending if l not in leads]
 
     def rank(result: dict) -> tuple:
         return search.score(result, priority)
