@@ -1,0 +1,35 @@
+# Development Rules — Mechanism Studio
+
+## Status
+2026-12-30: **Requirements review pending.** This repository currently contains planning documents only. Do not implement features, claim tests passed, change scope, or begin a V1 implementation until the owner approves the requirements.
+
+## Core principles
+1. User-visible simplicity: registered components + quantities + minimal constraints should be enough to request candidate designs.
+2. The project is **engineering CAD**, not a visual toy. Every generated part must be traceable to data and constraints.
+3. Never label a candidate **manufacturable**, **safe**, **mechanically valid**, or **verified** without a documented check and evidence.
+4. Verification states: **PASS**, **FAIL**, **UNKNOWN**, **NOT_APPLICABLE**. Missing component data or unsupported geometry implies UNKNOWN; NEVER silently PASS.
+5. Critical FAIL or UNKNOWN must block final manufacturing approval. Proposals may still be previewed explicitly as incomplete.
+6. Avoid unrealistic examples or synthetic demonstrations in lieu of the real acceptance fixtures. A demo never establishes mechanical correctness.
+7. Preserve precise source provenance, manufacturer, part number, revision, units, tolerances, and verification status for all part records.
+8. No guessed hole patterns, board pinouts, voltages, servo angles/torques, encoder counts, or cable bend radii. Unknown remains unknown and must be requested or measured.
+9. Symmetry is a preference unless explicitly configured as hard. Respect mechanical and connector constraints first.
+10. A model's geometric body is NOT enough to infer an electrical or mechanical interface. Explicit metadata is required.
+11. No paid external AI API as a required dependency. Local algorithms and open-source CAD engines are preferred, subject to evaluation.
+12. Keep source, fixtures, tests, and documentation in this repository. Do not create unnecessary PRs/branches for a documentation review; follow owner instructions for branch workflow.
+13. Changes require evidence: exact changed files, commands, test outcomes, limitations, and Git commit SHA. Never report tests run unless actually executed.
+14. Do not modify unrelated files, add dependencies without documenting license constraints, or commit binaries/secrets.
+15. Do not force push. Do not remove user content. Preserve an explicit requirements change log.
+
+## Development gates
+- Gate 0: requirements review approved by owner.
+- Gate 1: documented CAD kernel POC with numeric dimension tests, STEP/STL round-trip, repeatability and licensing check.
+- Gate 2: real-part library and baseline base design with mounting/clearance evidence.
+- Gate 3: wiring and moving mechanism verification.
+- Gate 4: manufacturing validation with real prints and assembly results.
+A gate's criteria cannot be relaxed simply to report progress.
+
+## Review and testing
+Read `docs/REQUIREMENTS.md`, `docs/COMPONENT_SCHEMA.md`, `docs/ACCEPTANCE_TESTS.md`, and `docs/OPEN_QUESTIONS.md` before implementation. For every functionality claim include reproducible geometry, parameters, component revision, checks performed, and UNKNOWNs.
+
+## Status reports
+Report in Japanese. Distinguish completed implementation from proposal; state blockers without inventing values. A render or screenshot is not verification.

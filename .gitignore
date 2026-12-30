@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+# Node and build
+node_modules/
+dist/
+build/
+coverage/
+.next/
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+# Project-local caches, temporary artifacts
+.cache/
+tmp/
+*.log
+# Large/generated CAD artifacts (add deliberately versioned fixtures only)
+*.step
+*.stp
+*.stl
+*.3mf
+*.gcode
+# Keep engineering reference files outside Git unless licensing/provenance confirmed
