@@ -1,0 +1,206 @@
+"""Local UI server. Binds to the loopback interface only; no external traffic."""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import re
+import subprocess
+import sys
+import threading
+import time
+from dataclasses import asdict
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from ..library.store import load_library
+
+ROOT = Path(__file__).resolve().parents[2]
+STATIC = Path(__file__).parent / "static"
+JOBS = ROOT / "out" / "jobs"
+JOB_ID = re.compile(r"^\d{8}-\d{6}-\d{3}$")
+KEY = re.compile(r"^[0-9a-f]{16}$")
+TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+         ".css": "text/css; charset=utf-8", ".json": "application/json"}
+
+_processes: dict[str, subprocess.Popen] = {}
+_lock = threading.Lock()
+
+
+def _worker(*args: str) -> list[str]:
+    return [sys.executable, "-X", "utf8", "-m", "mechstudio.jobs.worker", *args]
+
+
+def _start_job(directory: Path) -> None:
+    with _lock:
+        running = _processes.get(directory.name)
+        if running and running.poll() is None:
+            return
+        log = (directory / "worker.log").open("ab")
+        _processes[directory.name] = subprocess.Popen(_worker("run", str(directory)), cwd=ROOT,
+                                                      stdout=log, stderr=subprocess.STDOUT)
+        log.close()
+
+
+def job_state(directory: Path) -> dict:
+    try:
+        state = json.loads((directory / "job.json").read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError, PermissionError):
+        state = {"status": "starting", "results": [], "done": 0, "total": 0, "best": None, "message": ""}
+    process = _processes.get(directory.name)
+    alive = process is not None and process.poll() is None
+    if not alive and state["status"] in ("running", "paused", "starting"):
+        if process is not None:
+            state.update(status="error", message="ワーカーが異常終了しました(worker.log を確認)")
+        else:
+            state.update(status="stopped", message="前回の実行は中断されました(再開できます)")
+    elif alive and state["status"] == "running" and (directory / "control").exists():
+        if (directory / "control").read_text(encoding="utf-8").strip() == "stop":
+            state["status"] = "stopping"
+    elif alive and state["status"] not in ("running", "paused"):
+        state["status"] = "running"
+    return state
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "MechanismStudio"
+
+    def log_message(self, format, *args):      # keep the console quiet
+        pass
+
+    def _send(self, status: int, body: bytes, content_type: str, extra: dict | None = None) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        for key, value in (extra or {}).items():
+            self.send_header(key, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, data, status: int = HTTPStatus.OK) -> None:
+        self._send(status, json.dumps(data, ensure_ascii=False).encode("utf-8"), "application/json")
+
+    def _local(self) -> bool:
+        """Reject DNS-rebinding and cross-site requests."""
+        allowed = {f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"}
+        if self.headers.get("Host") not in allowed:
+            return False
+        origin = self.headers.get("Origin")
+        return origin is None or origin.removeprefix("http://") in allowed
+
+    def do_GET(self):
+        if not self._local():
+            return self._json({"error": "forbidden"}, HTTPStatus.FORBIDDEN)
+        parts = [p for p in self.path.split("?")[0].split("/") if p]
+        if parts[:1] != ["api"]:
+            return self._static(parts)
+        if parts == ["api", "library"]:
+            return self._json([asdict(c) for c in load_library().values()])
+        if parts == ["api", "examples"]:
+            return self._json({p.stem: json.loads(p.read_text(encoding="utf-8"))
+                               for p in sorted((ROOT / "examples").glob("*.json"))})
+        if parts == ["api", "jobs"]:
+            jobs = []
+            for directory in sorted(JOBS.glob("*"), reverse=True)[:20]:
+                if JOB_ID.match(directory.name) and (directory / "request.json").exists():
+                    request = json.loads((directory / "request.json").read_text(encoding="utf-8"))
+                    jobs.append({"id": directory.name, "name": request.get("name", "")})
+            return self._json(jobs)
+        directory = self._job_dir(parts)
+        if directory is None:
+            return self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
+        if len(parts) == 3:
+            return self._json({"id": directory.name, **job_state(directory)})
+        if len(parts) == 5 and parts[3] == "mesh" and KEY.match(parts[4]):
+            target = directory / f"mesh-{parts[4]}.json"
+            if not target.exists():
+                done = subprocess.run(_worker("mesh", str(directory), parts[4]), cwd=ROOT,
+                                      capture_output=True, timeout=300)
+                if done.returncode or not target.exists():
+                    return self._json({"error": "表示形状を作れませんでした"}, HTTPStatus.INTERNAL_SERVER_ERROR)
+            return self._send(HTTPStatus.OK, target.read_bytes(), "application/json")
+        return self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
+
+    def do_POST(self):
+        if not self._local() or self.headers.get("Content-Type") != "application/json":
+            return self._json({"error": "forbidden"}, HTTPStatus.FORBIDDEN)
+        parts = [p for p in self.path.split("/") if p]
+        length = int(self.headers.get("Content-Length") or 0)
+        if not 0 < length <= 1_000_000:
+            return self._json({"error": "bad request"}, HTTPStatus.BAD_REQUEST)
+        try:
+            body = json.loads(self.rfile.read(length))
+            assert isinstance(body, dict)
+        except (ValueError, AssertionError):
+            return self._json({"error": "bad request"}, HTTPStatus.BAD_REQUEST)
+
+        if parts == ["api", "jobs"]:
+            request = body.get("request")
+            limit = body.get("time_limit", 900)
+            if not isinstance(request, dict) or not isinstance(limit, (int, float)) or not 1 <= limit <= 86400:
+                return self._json({"error": "request and time_limit are required"}, HTTPStatus.BAD_REQUEST)
+            job_id = time.strftime("%Y%m%d-%H%M%S-") + f"{time.time_ns() // 1_000_000 % 1000:03d}"
+            directory = JOBS / job_id
+            directory.mkdir(parents=True)
+            (directory / "request.json").write_text(json.dumps(request, ensure_ascii=False), encoding="utf-8")
+            (directory / "options.json").write_text(json.dumps({"time_limit": limit}), encoding="utf-8")
+            _start_job(directory)
+            return self._json({"id": job_id})
+
+        directory = self._job_dir(parts)
+        if directory is None:
+            return self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
+        if len(parts) == 4 and parts[3] == "control":
+            action = body.get("action")
+            if action in ("stop", "pause"):
+                (directory / "control").write_text(action, encoding="utf-8")
+            elif action == "resume":
+                (directory / "control").unlink(missing_ok=True)
+                _start_job(directory)          # no-op while the worker is alive
+            else:
+                return self._json({"error": "unknown action"}, HTTPStatus.BAD_REQUEST)
+            return self._json({"ok": True})
+        if len(parts) == 4 and parts[3] == "export" and KEY.match(str(body.get("key", ""))):
+            done = subprocess.run(_worker("export", str(directory), body["key"]), cwd=ROOT,
+                                  capture_output=True, timeout=600)
+            out = directory / f"export-{body['key']}"
+            if done.returncode or not out.exists():
+                return self._json({"error": "出力に失敗しました"}, HTTPStatus.INTERNAL_SERVER_ERROR)
+            return self._json({"folder": str(out), "files": sorted(p.name for p in out.iterdir())})
+        return self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
+
+    def _job_dir(self, parts):
+        if len(parts) >= 3 and parts[:2] == ["api", "jobs"] and JOB_ID.match(parts[2]):
+            directory = JOBS / parts[2]
+            return directory if directory.is_dir() else None
+        return None
+
+    def _static(self, parts):
+        target = (STATIC / "/".join(parts or ["index.html"])).resolve()
+        if not target.is_relative_to(STATIC.resolve()) or not target.is_file() or target.suffix not in TYPES:
+            return self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
+        data = target.read_bytes()
+        extra = {}
+        if target.name == "index.html":
+            inline = re.search(rb'<script type="importmap">(.*?)</script>', data, re.S)
+            digest = base64.b64encode(hashlib.sha256(inline.group(1)).digest()).decode() if inline else ""
+            extra["Content-Security-Policy"] = (
+                f"default-src 'self'; script-src 'self' 'sha256-{digest}'; style-src 'self' 'unsafe-inline'")
+        return self._send(HTTPStatus.OK, data, TYPES[target.suffix], extra)
+
+
+def serve(port: int = 8765) -> None:
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    print(f"Mechanism Studio: http://127.0.0.1:{port}/", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        for process in _processes.values():
+            if process.poll() is None:
+                process.terminate()
+        server.server_close()

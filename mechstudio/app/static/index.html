@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mechanism Studio</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <strong>Mechanism Studio</strong>
+  <label>対象 <select id="example"></select></label>
+  <button id="start" class="primary">▶ 開始</button>
+  <button id="pause" disabled>一時停止</button>
+  <button id="stop" disabled>停止</button>
+  <button id="resume" disabled>再開</button>
+  <label>時間上限 <input id="limit" type="number" min="1" max="1440" value="15"> 分</label>
+  <label>過去のジョブ <select id="history"></select></label>
+  <span class="spacer"></span>
+  <button id="export" disabled>STEP/STL出力</button>
+</header>
+<main>
+  <aside id="tree">
+    <h2>部品と個数</h2>
+    <div id="parts"></div>
+    <h2>条件</h2>
+    <div id="conditions"></div>
+    <details><summary>寸法の入力(未確定値)</summary><div id="overrides"></div></details>
+    <h2>表示</h2>
+    <div id="visibility"></div>
+  </aside>
+  <section id="view">
+    <canvas id="canvas" aria-label="3Dビュー"></canvas>
+    <div id="cube" role="group" aria-label="視点">
+      <button data-view="iso">斜め</button><button data-view="top">上</button>
+      <button data-view="front">前</button><button data-view="right">右</button>
+    </div>
+    <div id="hint">左ドラッグ: 回転 / 右ドラッグ: 移動 / ホイール: 拡大</div>
+  </section>
+  <aside id="results">
+    <h2>結果</h2>
+    <p id="approval" class="badge">未実行</p>
+    <div id="candidates"></div>
+    <h2>問題点</h2>
+    <div id="problems"></div>
+  </aside>
+</main>
+<footer><progress id="progress" value="0" max="1"></progress><span id="status">準備完了</span></footer>
+</body>
+</html>

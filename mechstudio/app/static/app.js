@@ -1,0 +1,320 @@
+import * as THREE from 'three';
+import { OrbitControls } from './vendor/OrbitControls.js';
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...children) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+};
+const api = async (path, body) => {
+  const options = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {};
+  const response = await fetch(path, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || response.statusText);
+  return data;
+};
+
+// ---- 3D view: renders only when something changes ------------------------
+const canvas = $('canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#eef0f3');
+const camera = new THREE.OrthographicCamera(-200, 200, 200, -200, -2000, 4000);
+camera.up.set(0, 0, 1);
+const controls = new OrbitControls(camera, canvas);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x555566, 2.2));
+const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+sun.position.set(1, -1.5, 2);
+scene.add(sun);
+const grid = new THREE.GridHelper(400, 40, 0xc4c8ce, 0xdadde2);
+grid.rotation.x = Math.PI / 2;
+scene.add(grid);
+const model = new THREE.Group();
+scene.add(model);
+
+let queued = false;
+function render() {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(() => { queued = false; renderer.render(scene, camera); });
+}
+controls.addEventListener('change', render);
+let half = 160;
+function resize() {
+  const { clientWidth: w, clientHeight: h } = $('view');
+  if (!w || !h) return;
+  renderer.setSize(w, h, false);
+  const aspect = w / h;
+  Object.assign(camera, { left: -half * aspect, right: half * aspect, top: half, bottom: -half });
+  camera.updateProjectionMatrix();
+  render();
+}
+new ResizeObserver(resize).observe($('view'));
+
+const VIEWS = { iso: [1, -1.2, 0.9], top: [0, -0.001, 1], front: [0, 1, 0], right: [1, 0, 0] };
+function setView(name) {
+  const box = new THREE.Box3().setFromObject(model);
+  const centre = box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3());
+  const { clientWidth: w, clientHeight: h } = $('view');
+  // fit the bounding sphere into the narrower side of the viewport
+  if (!box.isEmpty()) half = box.getSize(new THREE.Vector3()).length() * 0.52 / Math.min(1, w / h || 1);
+  controls.target.copy(centre);
+  camera.position.copy(centre).add(new THREE.Vector3(...VIEWS[name]).normalize().multiplyScalar(800));
+  camera.zoom = 1;
+  controls.update();
+  resize();
+}
+$('cube').addEventListener('click', (e) => e.target.dataset.view && setView(e.target.dataset.view));
+
+const meshCache = new Map();
+const hidden = new Set();
+function showMesh(data) {
+  for (const child of [...model.children]) { child.geometry.dispose(); child.material.dispose(); model.remove(child); }
+  for (const item of data.items) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(item.positions, 3));
+    geometry.setIndex(item.indices);
+    const flat = geometry.toNonIndexed();
+    geometry.dispose();
+    flat.computeVertexNormals();
+    const material = new THREE.MeshLambertMaterial({ color: item.color, transparent: item.group === 'component', opacity: item.group === 'component' ? 0.85 : 1 });
+    const mesh = new THREE.Mesh(flat, material);
+    mesh.name = item.name;
+    mesh.userData.group = item.group === 'printed' ? '印刷部品' : (item.name.startsWith('tire') ? 'タイヤ' : '購入部品');
+    mesh.visible = !hidden.has(mesh.userData.group);
+    model.add(mesh);
+  }
+  $('visibility').replaceChildren(...[...new Set(model.children.map((m) => m.userData.group))].map((group) => {
+    const box = el('input', { type: 'checkbox', checked: !hidden.has(group) });
+    box.onchange = () => {
+      box.checked ? hidden.delete(group) : hidden.add(group);
+      model.children.forEach((m) => { if (m.userData.group === group) m.visible = box.checked; });
+      render();
+    };
+    return el('label', { className: 'row' }, el('span', { textContent: group }), box);
+  }));
+  setView('iso');
+}
+
+// ---- project form ---------------------------------------------------------
+let library = {};
+let request = null;
+
+const CONDITIONS = {
+  track_mm: 'トレッド mm', line_sensor_pitch_mm: 'センサ間隔 mm', wheel_cover: 'タイヤカバー',
+  extension_grid: '拡張穴', stroke_mm: 'ストローク mm', load_n: '必要荷重 N', module_mm: '歯車モジュール', teeth: 'ピニオン歯数',
+};
+
+function numberInput(value, onChange, step = 'any') {
+  const input = el('input', { type: 'number', step, min: 0, value: value ?? '' });
+  input.onchange = () => onChange(input.value === '' ? undefined : Number(input.value));
+  return input;
+}
+
+function renderForm() {
+  $('parts').replaceChildren(...(request.components || [{ id: request.servo, count: 1, fixed: true }]).map((entry) => {
+    const name = library[entry.id]?.name ?? entry.id;
+    const input = numberInput(entry.count, (v) => { entry.count = v; }, 1);
+    input.disabled = !!entry.fixed;
+    return el('label', { className: 'row', title: name }, el('span', { textContent: name }), input);
+  }));
+  const rows = Object.entries(CONDITIONS).filter(([key]) => key in request).map(([key, label]) => {
+    let input;
+    if (typeof request[key] === 'boolean') {
+      input = el('input', { type: 'checkbox', checked: request[key] });
+      input.onchange = () => { request[key] = input.checked; };
+    } else {
+      input = numberInput(request[key], (v) => { request[key] = v; });
+    }
+    return el('label', { className: 'row' }, el('span', { textContent: label }), input);
+  });
+  if (request.kind === 'base') {
+    const select = el('select', {}, ...[['preferred', '対称優先'], ['strict', '完全対称'], ['free', '自由']].map(([v, t]) => el('option', { value: v, textContent: t })));
+    select.value = request.symmetry;
+    select.onchange = () => { request.symmetry = select.value; };
+    rows.push(el('label', { className: 'row' }, el('span', { textContent: '左右対称' }), select));
+  }
+  $('conditions').replaceChildren(...rows);
+  renderOverrides();
+}
+
+// Every unverified or unknown number of the selected parts can be filled in.
+function renderOverrides(missing = []) {
+  const ids = request.components ? request.components.map((c) => c.id) : [request.servo];
+  request.overrides ??= {};
+  const rows = [];
+  for (const id of ids) {
+    for (const [name, value] of Object.entries(library[id]?.params ?? {})) {
+      if (['datasheet', 'measured', 'prototype_verified'].includes(value.confidence)) continue;
+      const key = `${id}.${name}`;
+      const current = request.overrides[key];
+      const number = typeof current === 'object' ? current.value : current;
+      const measured = el('input', { type: 'checkbox', checked: current?.confidence === 'measured', title: '実測した値' });
+      const input = numberInput(number ?? value.value, () => {});
+      const store = () => {
+        if (input.value === '') delete request.overrides[key];
+        else request.overrides[key] = measured.checked
+          ? { value: Number(input.value), confidence: 'measured', source: 'UIで実測値として入力' }
+          : Number(input.value);
+      };
+      input.onchange = store;
+      measured.onchange = store;
+      const label = el('span', { textContent: `${library[id].name.slice(0, 10)} ${name}`, title: `${key}(現在の根拠: ${value.confidence})` });
+      if (missing.includes(key)) label.style.color = '#c0362c';
+      rows.push(el('div', { className: 'row' }, label, input, measured));
+    }
+  }
+  $('overrides').replaceChildren(el('p', { textContent: '右のチェックは「実測した」の意味です。未チェックは仮の値(UNKNOWN扱い)。' }), ...rows);
+  if (missing.length) $('overrides').parentElement.open = true;
+}
+
+// ---- jobs -----------------------------------------------------------------
+let jobId = null;
+let state = null;
+let selected = null;
+let timer = null;
+let listSignature = '';
+
+const STATUS_TEXT = { starting: '起動中', running: '探索中', paused: '一時停止', stopped: '停止', completed: '完了', time_limit: '時間上限', stopping: '停止処理中', needs_input: '入力が必要', error: 'エラー' };
+
+function badge(text, kind) {
+  $('approval').textContent = text;
+  $('approval').className = `badge ${kind}`;
+}
+
+const rank = (r) => [r.report.geometric_fail_count, r.metrics.part_count, r.metrics.size_mm[1], r.metrics.printed_volume_cm3];
+
+function renderCandidates() {
+  const usable = state.results.filter((r) => r.status === 'ok' && !r.duplicate_of)
+    .sort((a, b) => rank(a).reduce((d, v, i) => d || v - rank(b)[i], 0));
+  const signature = usable.map((r) => r.key).join() + selected;
+  if (signature === listSignature) return;
+  listSignature = signature;
+  $('candidates').replaceChildren(...usable.slice(0, 8).map((r, i) => {
+    const fails = r.report.geometric_fail_count;
+    const button = el('button', { className: `candidate${r.key === selected ? ' selected' : ''}` },
+      `案${i + 1}: ${r.metrics.size_mm.join(' × ')} mm`,
+      el('small', { textContent: `${fails ? `不合格 ${fails}件` : '形状検査の不合格なし'} / 未確定 ${r.report.summary.UNKNOWN}件 / 印刷 ${r.metrics.part_count}点 ${r.metrics.printed_volume_cm3} cm³` }));
+    button.onclick = () => select(r.key);
+    return button;
+  }));
+}
+
+function renderProblems() {
+  const result = state.results.find((r) => r.key === selected);
+  if (!result) {
+    const reasons = [...new Set(state.results.filter((r) => r.message).map((r) => r.message))];
+    $('problems').replaceChildren(...reasons.slice(0, 5).map((t) => el('p', { textContent: t })));
+    return;
+  }
+  const item = (c) => el('details', { className: `check ${c.status}` },
+    el('summary', { textContent: `${c.status === 'FAIL' ? '✖' : '?'} ${c.title}` }),
+    el('p', { textContent: c.message }),
+    el('p', { textContent: c.unverified_inputs.length ? `根拠が未確定: ${c.unverified_inputs.join(', ')}` : '' }),
+    el('p', { textContent: c.measured != null ? `測定: ${JSON.stringify(c.measured)} / 要求: ${JSON.stringify(c.required)}` : '' }));
+  const checks = result.report.checks;
+  const open = checks.filter((c) => c.status === 'FAIL' || c.status === 'UNKNOWN').sort((a, b) => a.status.localeCompare(b.status));
+  const passed = checks.filter((c) => c.status === 'PASS');
+  $('problems').replaceChildren(...open.map(item), el('p', { textContent: `合格 ${passed.length}件: ${passed.map((c) => c.title).join(' / ')}` }));
+  if (result.report.approved_for_manufacturing) badge('製造承認可', 'good');
+  else if (result.report.geometric_fail_count) badge(`不合格 ${result.report.geometric_fail_count}件 — 製造不可`, 'bad');
+  else badge(`未確定 ${result.report.summary.UNKNOWN}件 — 製造承認は不可`, 'warn');
+}
+
+async function select(key) {
+  selected = key;
+  listSignature = '';
+  renderCandidates();
+  renderProblems();
+  $('export').disabled = false;
+  const cacheKey = `${jobId}/${key}`;
+  try {
+    if (!meshCache.has(cacheKey)) {
+      $('status').textContent = '表示形状を作成中…';
+      meshCache.set(cacheKey, await api(`/api/jobs/${jobId}/mesh/${key}`));
+    }
+    if (selected === key) showMesh(meshCache.get(cacheKey));
+    updateStatus();
+  } catch (error) { $('status').textContent = error.message; }
+}
+
+function updateStatus() {
+  $('progress').max = state.total || 1;
+  $('progress').value = state.done;
+  $('status').textContent = `${STATUS_TEXT[state.status] ?? state.status} ${state.done}/${state.total}${state.status === 'running' ? '' : ` ${state.message}`}`;
+  const active = state.status === 'running' || state.status === 'paused' || state.status === 'starting' || state.status === 'stopping';
+  $('start').disabled = active;
+  $('pause').disabled = state.status !== 'running';
+  $('stop').disabled = !active;
+  $('resume').disabled = !(state.status === 'paused' || state.status === 'stopped' || state.status === 'time_limit');
+}
+
+async function poll() {
+  clearTimeout(timer);
+  if (!jobId) return;
+  const id = jobId;
+  const next = await api(`/api/jobs/${id}`);
+  if (id !== jobId) return;
+  state = next;
+  updateStatus();
+  renderCandidates();
+  if (!selected && state.best) await select(state.best);
+  else if (!selected) renderProblems();
+  if (state.status === 'needs_input') {
+    badge('入力が必要です', 'bad');
+    renderOverrides(state.results.flatMap((r) => r.missing || []));
+  }
+  if (['running', 'starting', 'paused', 'stopping'].includes(state.status)) timer = setTimeout(poll, 1000);
+}
+
+function openJob(id) {
+  jobId = id;
+  selected = null;
+  listSignature = '';
+  $('export').disabled = true;
+  $('candidates').replaceChildren();
+  $('problems').replaceChildren();
+  badge('探索中', '');
+  poll();
+}
+
+async function refreshHistory() {
+  const jobs = await api('/api/jobs');
+  $('history').replaceChildren(el('option', { value: '', textContent: '—' }), ...jobs.map((j) => el('option', { value: j.id, textContent: `${j.id} ${j.name}` })));
+}
+
+$('start').onclick = async () => {
+  try {
+    $('start').disabled = true;
+    const { id } = await api('/api/jobs', { request, time_limit: Number($('limit').value) * 60 });
+    await refreshHistory();
+    openJob(id);
+  } catch (error) { $('status').textContent = error.message; $('start').disabled = false; }
+};
+for (const action of ['pause', 'stop', 'resume']) {
+  $(action).onclick = async () => { await api(`/api/jobs/${jobId}/control`, { action }); setTimeout(poll, 300); };
+}
+$('export').onclick = async () => {
+  $('export').disabled = true;
+  $('status').textContent = '出力中…';
+  try {
+    const out = await api(`/api/jobs/${jobId}/export`, { key: selected });
+    $('status').textContent = `${out.files.length}ファイルを出力: ${out.folder}`;
+  } catch (error) { $('status').textContent = error.message; }
+  $('export').disabled = false;
+};
+$('history').onchange = () => $('history').value && openJob($('history').value);
+
+const examples = await (async () => {
+  library = Object.fromEntries((await api('/api/library')).map((c) => [c.id, c]));
+  return api('/api/examples');
+})();
+$('example').replaceChildren(...Object.entries(examples).map(([key, value]) => el('option', { value: key, textContent: value.name })));
+$('example').value = 'wro_two_wheel';
+const load = () => { request = structuredClone(examples[$('example').value]); renderForm(); };
+$('example').onchange = load;
+load();
+refreshHistory();
+setView('iso');

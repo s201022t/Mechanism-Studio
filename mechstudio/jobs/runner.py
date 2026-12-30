@@ -1,0 +1,169 @@
+"""Unattended design job: resumable, de-duplicated, time limited, stoppable.
+
+State lives in ``<dir>/job.json`` and is rewritten atomically after every
+candidate. ``<dir>/control`` containing "stop" or "pause" is honoured between
+candidates.
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
+from pathlib import Path
+
+from ..cad import kernel
+from ..design import arm, base, search
+from ..design.params import DesignError
+from ..library.store import load_library
+
+
+def _write(path: Path, data) -> None:
+    temp = path.with_suffix(".tmp")
+    temp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    for attempt in range(20):           # Windows: a reader may hold the target briefly
+        try:
+            os.replace(temp, path)
+            return
+        except PermissionError:
+            time.sleep(0.05 * (attempt + 1))
+    os.replace(temp, path)
+
+
+def read_control(directory: Path) -> str:
+    try:
+        return (directory / "control").read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        return ""
+
+
+def default_workers() -> int:
+    return max(1, min(3, (os.cpu_count() or 2) - 1))
+
+
+def _evaluate(request: dict, library: dict, layout: dict) -> dict:
+    """Worker entry point: CAD shapes stay in the worker, only results return."""
+    return search.evaluate(request, library, layout)[0]
+
+
+def run_arm_job(request: dict, directory: Path, library: dict) -> dict:
+    """The arm stage has one arrangement today, so the job is a single evaluation."""
+    state = {"request": request, "status": "running", "total": 1, "done": 0, "results": [],
+             "best": None, "message": "生成中", "pid": os.getpid()}
+    _write(directory / "job.json", state)
+    key = search.candidate_key(request, {})
+    try:
+        stage = arm.generate(request, library)
+    except (DesignError, kernel.CadError) as error:
+        kind = getattr(error, "kind", "geometry")
+        state.update(status="needs_input" if kind == "missing_input" else "completed", message=str(error),
+                     results=[{"key": key, "layout": {}, "status": "rejected", "kind": kind,
+                               "message": str(error), "missing": getattr(error, "missing", [])}], done=1)
+    else:
+        report = stage["report"].to_dict()
+        size = kernel.size(kernel.compound(list(stage["printed"].values())))
+        volume = sum(kernel.volume(s) for s in stage["printed"].values())
+        result = {"key": key, "layout": {}, "status": "ok", "report": report, "facts": stage["facts"],
+                  "metrics": {"size_mm": [round(v, 1) for v in size], "part_count": len(stage["printed"]),
+                              "printed_volume_cm3": round(volume / 1000, 1)}}
+        state.update(status="completed", results=[result], done=1, best=key, message="生成しました")
+        for name, shape in stage["printed"].items():
+            (directory / "best").mkdir(exist_ok=True)
+            kernel.write_step(shape, directory / "best" / f"{name}.step")
+            kernel.write_stl(shape, directory / "best" / f"{name}.stl")
+    _write(directory / "job.json", state)
+    return state
+
+
+def run_job(request: dict, directory: Path, *, time_limit: float = 600, max_candidates: int = 48,
+            library: dict | None = None, workers: int | None = None, log=lambda message: None) -> dict:
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    library = library or load_library()
+    if request.get("kind") == "arm":
+        return run_arm_job(request, directory, library)
+    state_path = directory / "job.json"
+    results: dict[str, dict] = {}
+    if state_path.exists():
+        previous = json.loads(state_path.read_text(encoding="utf-8"))
+        if previous.get("request") == request:
+            results = {r["key"]: r for r in previous.get("results", [])}
+    (directory / "control").unlink(missing_ok=True)
+
+    layouts = base.layouts()[:max_candidates]
+    started = time.monotonic()
+    state = {"request": request, "status": "running", "total": len(layouts), "done": 0,
+             "results": [], "best": None, "message": "", "pid": os.getpid()}
+
+    def snapshot(status: str, message: str) -> None:
+        ordered = [results[k] for k in (search.candidate_key(request, l) for l in layouts) if k in results]
+        usable = sorted((r for r in ordered if r.get("status") == "ok" and not r.get("duplicate_of")),
+                        key=search.score)
+        state.update(status=status, message=message, results=ordered, done=len(ordered),
+                     best=usable[0]["key"] if usable else None,
+                     elapsed_s=round(time.monotonic() - started, 1))
+        _write(state_path, state)
+
+    status, message = "completed", ""
+    pending = [l for l in layouts if search.candidate_key(request, l) not in results]
+    workers = workers or default_workers()
+    running: dict = {}
+    pool = ProcessPoolExecutor(max_workers=workers) if pending else None
+    snapshot("running", "探索中(最初の候補を検査しています)")
+    try:
+        while pending or running:
+            control = read_control(directory)
+            expired = time.monotonic() - started >= time_limit
+            if status == "completed" and control == "stop":
+                status, message = "stopped", "停止しました(再開すると続きから実行します)"
+            elif status == "completed" and expired:
+                status, message = "time_limit", "時間上限に達しました(再開できます)"
+            if status != "completed":
+                pending.clear()          # finish what is running, start nothing new
+            while pending and len(running) < workers and control != "pause":
+                layout = pending.pop(0)
+                running[pool.submit(_evaluate, request, library, layout)] = layout
+            if not running:
+                if pending:
+                    snapshot("paused", "一時停止中")
+                    time.sleep(0.5)
+                continue
+            finished, _ = wait(running, timeout=0.5, return_when=FIRST_COMPLETED)
+            for future in finished:
+                layout = running.pop(future)
+                result = future.result()
+                results[result["key"]] = result
+                log(f"[{len(results)}/{len(layouts)}] {layout} -> {result['status']}"
+                    + (f" geomFAIL={result['report']['geometric_fail_count']}" if result["status"] == "ok"
+                       else f" {result['message']}"))
+                if result.get("kind") == "missing_input":
+                    status, message = "needs_input", result["message"]
+                    pending.clear()
+                snapshot("running", "探索中")
+    finally:
+        if pool:
+            pool.shutdown(cancel_futures=True)
+
+    # duplicates are decided in layout order so that the outcome does not depend on timing
+    seen: dict[str, str] = {}
+    for layout in layouts:
+        result = results.get(search.candidate_key(request, layout))
+        if result and result.get("status") == "ok":
+            result.pop("duplicate_of", None)
+            first = seen.setdefault(result["signature"], result["key"])
+            if first != result["key"]:
+                result["duplicate_of"] = first
+
+    snapshot(status, message)
+    best = results.get(state["best"]) if state["best"] else None
+    if best:
+        design = base.generate(request, library, best["layout"])
+        search.export(design, best, directory / "best")
+        clean = best["report"]["geometric_fail_count"] == 0
+        summary = ("最良候補を出力しました。" + ("形状検査の不合格なし。" if clean else "形状検査に不合格があります。")
+                   + ("" if best["report"]["approved_for_manufacturing"] else "未検証項目があるため製造承認はできません。"))
+        snapshot(status, (message + " " + summary).strip())
+    elif not message:
+        reasons = sorted({r.get("message", "") for r in results.values()})
+        snapshot(status, "解がありません: " + " / ".join(reasons[:3]))
+    return state
