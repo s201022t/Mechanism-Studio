@@ -48,6 +48,7 @@ class Design:
     motion: list = field(default_factory=list)          # (name, shape) of moving parts over their travel
     extra_checks: list = field(default_factory=list)    # results of sub-assemblies checked on their own
     animation: dict = field(default_factory=dict)       # printed name -> how it moves (viewer only)
+    clips: list = field(default_factory=list)           # wire posts grown from the plate
 
     def instance(self, role: str) -> list[Instance]:
         return [i for i in self.instances if i.role == role]
@@ -895,6 +896,9 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
     if split:
         _apply_split(design, split)
     wiring.route(design)
+    from . import clips                     # uses the assembly bodies, which import this module's types
+
+    clips.place(design)
     return design
 
 

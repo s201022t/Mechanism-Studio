@@ -125,6 +125,12 @@ def rotate(shape: TopoDS_Shape, origin: Vec, axis: Vec, degrees: float) -> TopoD
     return BRepBuilderAPI_Transform(shape, trsf, True).Shape()
 
 
+def mirror_z(shape: TopoDS_Shape) -> TopoDS_Shape:
+    trsf = gp_Trsf()
+    trsf.SetMirror(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)))
+    return BRepBuilderAPI_Transform(shape, trsf, True).Shape()
+
+
 def mirror_x(shape: TopoDS_Shape, x: float = 0.0) -> TopoDS_Shape:
     """Mirror across the YZ plane at ``x`` (the robot's left/right plane)."""
     trsf = gp_Trsf()

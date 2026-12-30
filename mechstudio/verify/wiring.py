@@ -45,6 +45,10 @@ def bend_radius(points, window=3.0) -> float:
     return smallest
 
 
+PLAY_TEST = 0.8          # mm a wire is pushed to see that its post stops it
+MAX_FREE = 80.0          # mm of bundle that may hang between supports
+
+
 def _segments(points, radius):
     for a, b in zip(points, points[1:]):
         length = math.dist(a, b)
@@ -123,5 +127,48 @@ def check_routes(design, report: Report, everything) -> None:
     else:
         report.add("cable_bend", "曲げ半径が指定値以上", not tight, "; ".join(tight[:6]), measured=radii,
                    inputs=inputs)
-    report.add("cable_fixation", "配線の固定と、走行中のたわみ", Status.UNKNOWN,
-               "固定具の位置は未設計。束は経路の形を保てる前提")
+    _check_clips(design, report)
+
+
+def _check_clips(design, report: Report) -> None:
+    """Each post must really trap its wire; report how far every wire runs unsupported."""
+    wires = {w["name"]: w for w in design.wires if w["points"]}
+    plates = {n: s for n, s in design.printed.items() if n.startswith("base_")}
+    bad, held = [], {name: [] for name in wires}
+    for clip in design.clips:
+        wire = wires.get(clip["wire"])
+        travelled, at = 0.0, None
+        if wire:
+            for p, q in zip(wire["points"], wire["points"][1:]):
+                travelled += math.dist(p, q)
+                if math.dist(q, clip["at"]) < 0.01:
+                    at = travelled
+                    break
+        label = f"{clip['wire']} ({clip['at'][0]:.0f}, {clip['at'][1]:.0f})"
+        if at is None:
+            bad.append(label + ": 配線が通っていない")
+            continue
+        # move a short piece of the bundle sideways and down: the post has to stop it
+        x, y, z = clip["at"]
+        ux, uy = clip["along"]
+        piece = kernel.cylinder((x - ux, y - uy, z), (ux, uy, 0), clip["diameter"] / 2, 2.0)
+        shift = PLAY_TEST
+        stops = [kernel.translate(piece, offset) for offset in
+                 ((-uy * shift, ux * shift, 0), (uy * shift, -ux * shift, 0), (0, 0, -shift))]
+        plate = plates.get(clip["plate"])
+        if plate is None or any(kernel.interference_volume(s, plate) <= 0.05 for s in stops):
+            bad.append(label + ": 支柱が配線を保持していない")
+        else:
+            held[clip["wire"]].append(at)
+    spans = {}
+    for name, positions in held.items():
+        marks = [0.0, *sorted(positions), wires[name]["length"]]
+        spans[name] = {"posts": len(positions), "longest_free_mm": round(max(b - a for a, b in zip(marks, marks[1:])), 1)}
+    if bad:
+        report.add("cable_fixation", "支柱が配線を保持する", False, "; ".join(bad[:6]), measured=spans)
+        return
+    loose = [f"{n}({s['longest_free_mm']:.0f})" for n, s in spans.items() if s["longest_free_mm"] > MAX_FREE]
+    report.add("cable_fixation", f"配線を{MAX_FREE:.0f} mm以内の間隔で固定し、走行中も保持する", Status.UNKNOWN,
+               f"支柱 {len(design.clips)}本。"
+               + (f"支持の間隔が{MAX_FREE:.0f} mmを超える配線: {', '.join(loose[:6])}。" if loose else "全配線が間隔内。")
+               + "保持力と擦れは実機で確認", measured=spans)
