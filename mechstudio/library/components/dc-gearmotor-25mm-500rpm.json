@@ -144,5 +144,22 @@
   "notes": [
     "6-pin 2 mm pitch connector; envelope not measured.",
     "Exact model number unknown."
+  ],
+  "ports": [
+    {
+      "name": "leads",
+      "face": "-x",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 8,
+      "diameter": 5,
+      "bend_radius": null,
+      "confidence": "assumed",
+      "note": "Position not documented. Assumed for space reservation only; check the real part",
+      "diameter_confidence": "planning"
+    }
   ]
 }

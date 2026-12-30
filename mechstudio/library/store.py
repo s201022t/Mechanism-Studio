@@ -40,6 +40,26 @@ class Component:
     params: dict[str, Value] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
     color: str = "#8899aa"
+    ports: list[dict] = field(default_factory=list)    # where wires leave the part
+
+
+def _parse_ports(owner: str, raw: list) -> list[dict]:
+    names = set()
+    for port in raw:
+        name = port.get("name")
+        if not name or name in names:
+            raise LibraryError(f"{owner}: every port needs a unique name")
+        names.add(name)
+        if port.get("face") not in {"+x", "-x", "+y", "-y", "+z", "-z"} or len(port.get("at", [])) != 3:
+            raise LibraryError(f"{owner}.{name}: port needs a face and a 3D position")
+        if port.get("confidence") not in CONFIDENCE:
+            raise LibraryError(f"{owner}.{name}: port needs an evidence level")
+        if any(not isinstance(port.get(k), (int, float)) or port[k] <= 0 for k in ("depth", "diameter")):
+            raise LibraryError(f"{owner}.{name}: depth and diameter must be positive")
+        radius = port.get("bend_radius")
+        if radius is not None and (not isinstance(radius, (int, float)) or radius <= 0):
+            raise LibraryError(f"{owner}.{name}: bend_radius must be positive or null (unknown)")
+    return raw
 
 
 def parse_component(data: dict) -> Component:
@@ -71,7 +91,7 @@ def parse_component(data: dict) -> Component:
                              raw.get("source", ""), raw.get("note", ""))
     return Component(data["id"], data["name"], data["category"], data.get("manufacturer"),
                      data.get("part_number"), data.get("revision"), params,
-                     data.get("notes", []), data.get("color", "#8899aa"))
+                     data.get("notes", []), data.get("color", "#8899aa"), _parse_ports(data["id"], data.get("ports", [])))
 
 
 def load_library(directory: Path | str = DEFAULT_DIR) -> dict[str, Component]:

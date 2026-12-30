@@ -1,0 +1,95 @@
+"""Where wires leave each part, placed in the coordinates of a finished design.
+
+A port is given in the part's own frame: ``at`` is measured from the centre of
+the footprint (x, y) and from the underside (z); ``face`` is the direction the
+wire leaves. For motors x points along the output shaft.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from ..cad import kernel
+
+FACES = {"+x": (1, 0, 0), "-x": (-1, 0, 0), "+y": (0, 1, 0), "-y": (0, -1, 0),
+         "+z": (0, 0, 1), "-z": (0, 0, -1)}
+
+
+@dataclass
+class Port:
+    instance: str
+    component_id: str
+    name: str
+    exit: tuple            # where the wire leaves the connector
+    direction: tuple
+    connector: tuple       # (centre, size) of the space the plug needs
+    diameter: float
+    bend_radius: float | None      # None: the cable has not been measured
+    confidence: str
+
+    @property
+    def key(self) -> str:
+        return f"{self.instance}.{self.name}"
+
+
+def port_specs(design, component_id: str) -> dict:
+    specs = {p["name"]: dict(p) for p in design.params.component(component_id).ports}
+    for key, change in (design.request.get("ports") or {}).items():
+        owner, _, name = key.rpartition(".")
+        if owner == component_id:
+            specs.setdefault(name, {"name": name}).update(change)
+    return specs
+
+
+def place(design, instance, name: str) -> Port | None:
+    spec = port_specs(design, instance.component_id).get(name)
+    if spec is None or any(spec.get(k) is None for k in ("face", "at", "depth", "diameter")):
+        return None
+    lo, hi = kernel.bbox(instance.shape)
+    u, v, w = spec["at"]
+    normal = FACES[spec["face"]]
+    if instance.role == "motor":
+        way = instance.pose["direction"][0]
+        axis_z = instance.pose["face"][2]
+        # the back of the can is the end away from the shaft; x grows toward the shaft
+        length = design.params.get(instance.component_id, "gear_length") \
+            + design.params.get(instance.component_id, "motor_length")
+        back = instance.pose["face"][0] - way * length
+        point = (back + way * u, v, axis_z + w)
+        normal = (normal[0] * way, normal[1], normal[2])
+    else:
+        cx, cy, base = (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]
+        if instance.pose.get("rotated"):
+            u, v = -v, u
+            normal = (-normal[1], normal[0], normal[2])
+        point = (cx + u, cy + v, base + w)
+    depth = float(spec["depth"])
+    width = float(spec.get("width", spec["diameter"] + 1))
+    height = float(spec.get("height", spec["diameter"] + 1))
+    centre = tuple(point[i] + normal[i] * depth / 2 for i in range(3))
+    size = tuple(depth if normal[i] else (width if i == (0 if normal[1] or normal[2] else 1) else height)
+                 for i in range(3))
+    return Port(instance.key, instance.component_id, name,
+                tuple(point[i] + normal[i] * depth for i in range(3)), tuple(float(c) for c in normal),
+                (centre, size), float(spec["diameter"]),
+                None if spec.get("bend_radius") is None else float(spec["bend_radius"]),
+                spec.get("confidence", "assumed"))
+
+
+def connections(design) -> list[tuple]:
+    """(source instance, port name, target instance, acceptable target ports)."""
+    by_role: dict[str, list] = {}
+    for inst in design.instances:
+        by_role.setdefault(inst.role, []).append(inst)
+    controller = by_role["controller"][0]
+    boards = by_role.get("board", [])
+    adc = next((b for b in boards if "in1" in port_specs(design, b.component_id)), None)
+    result = [(m, "leads", controller, ("motor_a", "motor_b")) for m in by_role.get("motor", [])]
+    result += [(b, "leads", controller, ("power",)) for b in by_role.get("battery", [])]
+    for index, sensor in enumerate(sorted(by_role.get("line_sensor", []), key=lambda s: kernel.bbox(s.shape)[0][0])):
+        if adc is not None:
+            result.append((sensor, "signal", adc, (f"in{index + 1}",)))
+        else:
+            result.append((sensor, "signal", controller, ("gpio",)))
+    result += [(b, "bus", controller, ("maker_a", "maker_b")) for b in boards
+               if design.params.component(b.component_id).category != "breadboard"]
+    return result

@@ -7,10 +7,11 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 
 from ..cad import kernel
 from ..library.store import Component
-from . import fixtures, wheel
+from . import fixtures, ports, wheel, wiring
 from .fixtures import Fastener
 from .params import DEFAULT_RULES, DesignError, Params
 
@@ -41,6 +42,7 @@ class Design:
     facts: dict = field(default_factory=dict)         # generator notes, not evidence
     cable_passes: list[dict] = field(default_factory=list)
     fasteners: list = field(default_factory=list)
+    wires: list = field(default_factory=list)
     purchased: dict = field(default_factory=dict)       # name -> (shape, bom label)
     part_info: dict = field(default_factory=dict)       # printed name -> {stage, removal}
 
@@ -57,9 +59,15 @@ class Item:
     lift: float = 0.0                  # standoff height under the item
     rotated: bool = False
     fixing: str = "screwed"
+    plug: tuple = (0.0, 0.0)           # room in front of the connectors, per footprint axis
 
     def margin(self) -> tuple[float, float]:
         """Extra footprint its retention structure needs on each side."""
+        base = self._fixing_margin()
+        plug = (self.plug[1], self.plug[0]) if self.rotated else self.plug
+        return (max(base[0], plug[0]), max(base[1], plug[1]))
+
+    def _fixing_margin(self) -> tuple[float, float]:
         fence = fixtures.FIT + fixtures.FENCE_T
         if self.fixing == "captured" and self.role == "battery":
             return (fence, fence + fixtures.SLOT_W + 1.0)
@@ -124,15 +132,25 @@ def selection(request: dict, params: Params) -> dict[str, list[str]]:
     return roles
 
 
+PLUG_ROOM = 9.0
+
+
 def _footprint(params: Params, component_id: str, role: str, index: int) -> Item:
     component = params.component(component_id)
     key = f"{role}:{component_id}:{index}"
     if component.category == "controller" and "board_x" in component.params:
         size = (params.get(component_id, "board_x"), params.get(component_id, "board_y"),
                 params.get(component_id, "component_height") + params.get(component_id, "board_thickness"))
+        # a plug needs its own depth plus room for the wire to turn away
+        plug = [0.0, 0.0]
+        for port in component.ports:
+            if port["face"][1] != "z":
+                axis = "xy".index(port["face"][1])
+                plug[axis] = max(plug[axis], port["depth"] + PLUG_ROOM)
         if "hole_pitch_x" in component.params:
-            return Item(key, component_id, role, size, params.get(component_id, "underside_height"))
-        return Item(key, component_id, role, size, fixing="captured")
+            return Item(key, component_id, role, size, params.get(component_id, "underside_height"),
+                        plug=tuple(plug))
+        return Item(key, component_id, role, size, fixing="captured", plug=tuple(plug))
     size = (params.get(component_id, "length_x"), params.get(component_id, "length_y"),
             params.get(component_id, "height"))
     fixing = "adhesive" if component.category == "breadboard" else "captured"
@@ -460,6 +478,13 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
             fixing.add.append(kernel.box(x - reach_x, y - reach_y, face, x + reach_x, y + reach_y,
                                          plate_bottom + 0.01))
         fixings.append(fixing)
+        # the plug goes up through the plate
+        spec = ports.port_specs(SimpleNamespace(params=p, request=request), sensor.component_id).get("signal")
+        if spec and spec.get("face") == "+z":
+            half_slot = spec["diameter"] / 2 + 2.0
+            sx, sy = x + spec["at"][0], y + spec["at"][1]
+            fixing.cut.append(kernel.box(sx - half_slot, sy - half_slot, face - 1,
+                                         sx + half_slot, sy + half_slot, plate_top + 1))
 
     # ---- split plan (decided before the grid so lap screws keep their room) --
     split = None
@@ -699,6 +724,7 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
     }
     if split:
         _apply_split(design, split)
+    wiring.route(design)
     return design
 
 

@@ -80,5 +80,97 @@
   },
   "notes": [
     "Connector insertion envelopes are not registered."
+  ],
+  "ports": [
+    {
+      "name": "motor_a",
+      "face": "+y",
+      "at": [
+        23.3,
+        28.6,
+        6
+      ],
+      "depth": 8,
+      "diameter": 5,
+      "bend_radius": null,
+      "confidence": "drawing_reading",
+      "note": "XY read from the datasheet drawing (section 4); height, plug depth and bundle size are planning values",
+      "diameter_confidence": "planning"
+    },
+    {
+      "name": "motor_b",
+      "face": "-y",
+      "at": [
+        23.3,
+        -28.6,
+        6
+      ],
+      "depth": 8,
+      "diameter": 5,
+      "bend_radius": null,
+      "confidence": "drawing_reading",
+      "note": "XY read from the datasheet drawing (section 4); height, plug depth and bundle size are planning values",
+      "diameter_confidence": "planning"
+    },
+    {
+      "name": "power",
+      "face": "+x",
+      "at": [
+        47.6,
+        16,
+        6
+      ],
+      "depth": 8,
+      "diameter": 5,
+      "bend_radius": null,
+      "confidence": "drawing_reading",
+      "note": "XY read from the datasheet drawing (section 4); height, plug depth and bundle size are planning values",
+      "diameter_confidence": "planning"
+    },
+    {
+      "name": "gpio",
+      "face": "+z",
+      "at": [
+        -22,
+        -17.5,
+        16.6
+      ],
+      "depth": 8,
+      "diameter": 3,
+      "bend_radius": null,
+      "confidence": "drawing_reading",
+      "note": "XY read from the datasheet drawing (section 4); height, plug depth and bundle size are planning values",
+      "diameter_confidence": "planning"
+    },
+    {
+      "name": "maker_a",
+      "face": "+z",
+      "at": [
+        -45.6,
+        -4,
+        16.6
+      ],
+      "depth": 6,
+      "diameter": 3,
+      "bend_radius": null,
+      "confidence": "drawing_reading",
+      "note": "XY read from the datasheet drawing (section 4); height, plug depth and bundle size are planning values",
+      "diameter_confidence": "planning"
+    },
+    {
+      "name": "maker_b",
+      "face": "+z",
+      "at": [
+        -37,
+        -4,
+        16.6
+      ],
+      "depth": 6,
+      "diameter": 3,
+      "bend_radius": null,
+      "confidence": "drawing_reading",
+      "note": "XY read from the datasheet drawing (section 4); height, plug depth and bundle size are planning values",
+      "diameter_confidence": "planning"
+    }
   ]
 }

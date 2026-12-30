@@ -29,5 +29,82 @@
       "note": ""
     }
   },
-  "notes": []
+  "notes": [],
+  "ports": [
+    {
+      "name": "in1",
+      "face": "+z",
+      "at": [
+        -9,
+        -3,
+        4.7
+      ],
+      "depth": 6,
+      "diameter": 3,
+      "bend_radius": null,
+      "confidence": "assumed",
+      "note": "Position not documented. Assumed for space reservation only; check the real part",
+      "diameter_confidence": "planning"
+    },
+    {
+      "name": "in2",
+      "face": "+z",
+      "at": [
+        -3,
+        -3,
+        4.7
+      ],
+      "depth": 6,
+      "diameter": 3,
+      "bend_radius": null,
+      "confidence": "assumed",
+      "note": "Position not documented. Assumed for space reservation only; check the real part",
+      "diameter_confidence": "planning"
+    },
+    {
+      "name": "in3",
+      "face": "+z",
+      "at": [
+        3,
+        -3,
+        4.7
+      ],
+      "depth": 6,
+      "diameter": 3,
+      "bend_radius": null,
+      "confidence": "assumed",
+      "note": "Position not documented. Assumed for space reservation only; check the real part",
+      "diameter_confidence": "planning"
+    },
+    {
+      "name": "in4",
+      "face": "+z",
+      "at": [
+        9,
+        -3,
+        4.7
+      ],
+      "depth": 6,
+      "diameter": 3,
+      "bend_radius": null,
+      "confidence": "assumed",
+      "note": "Position not documented. Assumed for space reservation only; check the real part",
+      "diameter_confidence": "planning"
+    },
+    {
+      "name": "bus",
+      "face": "+z",
+      "at": [
+        -12,
+        3,
+        4.7
+      ],
+      "depth": 6,
+      "diameter": 3,
+      "bend_radius": null,
+      "confidence": "assumed",
+      "note": "Position not documented. Assumed for space reservation only; check the real part",
+      "diameter_confidence": "planning"
+    }
+  ]
 }

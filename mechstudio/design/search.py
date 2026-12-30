@@ -27,14 +27,11 @@ def geometry_signature(design: base.Design) -> str:
 def metrics(design: base.Design) -> dict:
     shapes = list(design.printed.values()) + [i.shape for i in design.instances]
     size = kernel.size(kernel.compound(shapes))
-    board = design.instance("controller")[0]
-    cx, cy, cz = board.pose["centre"]
     return {
         "size_mm": [round(v, 1) for v in size],
         "printed_volume_cm3": round(sum(kernel.volume(s) for s in design.printed.values()) / 1000, 1),
         "part_count": len(design.printed),
-        # board centre to the gap between the motors; an estimate, not a routed length
-        "motor_cable_estimate_mm": round(abs(cx) + abs(cy) + abs(cz - design.facts["axis_z"]), 1),
+        "cable_length_mm": round(sum(w.get("length", 0.0) for w in design.wires), 1),
         "extension_holes": design.facts["grid_holes"],
     }
 
@@ -43,7 +40,7 @@ def score(result: dict) -> tuple:
     """Lower is better. Failures always outrank size and weight preferences."""
     report, m = result["report"], result["metrics"]
     return (report["geometric_fail_count"], m["part_count"], m["size_mm"][1], m["printed_volume_cm3"],
-            m["motor_cable_estimate_mm"])
+            m["cable_length_mm"])
 
 
 def evaluate(request: dict, library: dict, layout: dict) -> tuple[dict, base.Design | None]:

@@ -36,5 +36,22 @@
       "note": ""
     }
   },
-  "notes": []
+  "notes": [],
+  "ports": [
+    {
+      "name": "signal",
+      "face": "+z",
+      "at": [
+        0,
+        0,
+        6
+      ],
+      "depth": 6,
+      "diameter": 3,
+      "bend_radius": null,
+      "confidence": "assumed",
+      "note": "Position not documented. Assumed for space reservation only; check the real part",
+      "diameter_confidence": "planning"
+    }
+  ]
 }

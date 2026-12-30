@@ -11,7 +11,7 @@ import math
 from ..cad import features, kernel
 from ..core.verification import Report, Status
 from ..design.base import Design
-from . import assembly
+from . import assembly, wiring
 
 VOLUME_EPS = 0.01   # mm^3; below this two bodies are treated as merely touching
 
@@ -204,8 +204,7 @@ def verify(design: Design) -> Report:
         report.add(f"cable_pass_{cable['name']}", "モータ線(動力+エンコーダ)のコネクタが開口を通る", not hits,
                    f"経路を塞ぐ: {hits}" if hits else "開口の直上直下のみ検査",
                    required=[w, h], inputs=p.evidence(f"{mid}.connector_width", f"{mid}.connector_height"))
-    report.add("cable_route", "線束の全経路(曲げ半径・長さ・固定)", Status.UNKNOWN,
-               "モータ後端から基板端子までの経路は未検証。線径と曲げ半径が未登録")
+    wiring.check_routes(design, report, everything)
 
     # ground, contact, support
     lows = {n: kernel.bbox(s)[0][2] for n, s in printed.items()     # the wheels touch the ground by design

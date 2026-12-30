@@ -45,5 +45,22 @@
   },
   "notes": [
     "Unknown whether dimensions include the lead and T plug."
+  ],
+  "ports": [
+    {
+      "name": "leads",
+      "face": "+x",
+      "at": [
+        52.5,
+        0,
+        8
+      ],
+      "depth": 8,
+      "diameter": 5,
+      "bend_radius": null,
+      "confidence": "assumed",
+      "note": "Position not documented. Assumed for space reservation only; check the real part",
+      "diameter_confidence": "planning"
+    }
   ]
 }
