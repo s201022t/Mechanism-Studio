@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 
 from mechstudio.cad import kernel
-from mechstudio.core.verification import Status
-from mechstudio.design import arm
+from mechstudio.core.verification import Report, Status
+from mechstudio.design import arm, search
 from mechstudio.design.params import DesignError
 from mechstudio.library.store import load_library
 
@@ -76,3 +76,70 @@ def test_unknown_servo_is_not_guessed():
         arm.generate(request(servo="geekservo-2kg"), LIBRARY)
     assert error.value.kind == "missing_input"
     assert "geekservo-2kg.angle_range" in error.value.missing
+
+
+def test_stage_is_held_together(stage):
+    c = checks(stage)
+    for name in ("rack_retention", "end_stops", "retention", "screw_engagement", "screw_seats",
+                 "tool_access", "insertion_paths"):
+        assert c[name].geometric is Status.PASS, f"{name}: {c[name].message}"
+    assert set(stage["printed"]) == {"frame", "rack", "pinion", "servo_clamp"}
+    assert c["horn_coupling"].status is Status.UNKNOWN
+    assert len(stage["facts"]["mount_holes"]) == 4
+
+
+def _resweep(stage, printed):
+    report = Report()
+    built = stage["design"]
+    arm._sweep(report, stage["params"], "sg90-yffsfdc", printed, stage["components"], built,
+               stage["facts"]["used_stroke_mm"], stage["facts"]["pitch_radius_mm"], math.pi)
+    return {c.id: c for c in report.checks}
+
+
+def test_open_ended_slot_loses_the_end_stops(stage):
+    facts = stage["facts"]
+    lo = kernel.bbox(stage["printed"]["frame"])[0][2]
+    slot = kernel.box(-facts["guide_length"], -1.7, lo - 1, facts["guide_length"], 1.7, -19.0)
+    printed = {**stage["printed"], "frame": kernel.cut(stage["printed"]["frame"], [slot])}
+    assert _resweep(stage, printed)["end_stops"].geometric is Status.FAIL
+
+
+def test_guide_without_lips_does_not_retain_the_rack(stage):
+    root = kernel.bbox(stage["printed"]["rack"])[0][2]
+    above = kernel.box(-60, -6, root + 1.6, 60, 6, 0)
+    printed = {**stage["printed"], "frame": kernel.cut(stage["printed"]["frame"], [above])}
+    check = _resweep(stage, printed)["rack_retention"]
+    assert check.geometric is Status.FAIL and "+z" in check.message
+
+
+def test_unknown_shaft_position_builds_no_mount_and_says_so():
+    result = arm.generate(request(overrides={}), LIBRARY)
+    assert checks(result)["servo_mount"].status is Status.UNKNOWN
+    assert "frame" not in result["printed"]
+
+
+GEOMETRY = ("solid_validity", "motion_clearance", "retention", "screw_engagement", "screw_seats",
+            "tool_access", "insertion_paths")
+
+
+@pytest.mark.parametrize("name", ["arm_slider_sg90", "arm_gripper_sg90", "arm_lift_sg90"])
+def test_other_mechanisms_pass_their_geometry_checks(name, tmp_path):
+    wanted = json.loads((ROOT / f"examples/{name}.json").read_text(encoding="utf-8"))
+    result = arm.generate(wanted, LIBRARY)
+    c = checks(result)
+    for check in GEOMETRY + ("stroke",):
+        assert c[check].geometric is Status.PASS, f"{check}: {c[check].message}"
+    if name == "arm_gripper_sg90":
+        assert c["jaw_range"].geometric is Status.PASS
+        assert c["jaw_range"].measured[1] == pytest.approx(2.0, abs=0.01)
+    assert not result["report"].approved_for_manufacturing
+    files = search.export_mechanism(result, wanted, {}, tmp_path)
+    assert "bom.csv" in files and all((tmp_path / f).stat().st_size for f in files)
+
+
+def test_engine_chooses_gear_size_only_when_not_given():
+    wanted = request(stroke_mm=40)
+    del wanted["teeth"]
+    result = arm.generate(wanted, LIBRARY)
+    assert result["facts"]["teeth_chosen_by_engine"] and result["facts"]["teeth"] == 26     # 40 mm needs 25.5
+    assert checks(result)["stroke"].geometric is Status.PASS

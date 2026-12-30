@@ -1,0 +1,17 @@
+{
+  "name": "SG90 平行リンク昇降",
+  "kind": "arm",
+  "servo": "sg90-yffsfdc",
+  "load_n": 1.0,
+  "horn": {
+    "length": 16,
+    "width": 5,
+    "thickness": 2,
+    "height": 5
+  },
+  "overrides": {
+    "sg90-yffsfdc.shaft_offset": 5
+  },
+  "mechanism": "lift",
+  "lift_mm": 40
+}

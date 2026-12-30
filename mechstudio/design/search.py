@@ -95,3 +95,16 @@ def export(design: base.Design, result: dict, directory) -> list[str]:
         {"request": design.request, "result": result, "inputs_used": design.params.used, "files": written},
         ensure_ascii=False, indent=1), encoding="utf-8")
     return written + ["bom.csv", "report.json"]
+
+
+def export_mechanism(stage: dict, request: dict, result: dict, directory) -> list[str]:
+    """Same output set as a base, for an arm mechanism."""
+    from types import SimpleNamespace
+
+    built = stage.get("design")
+    design = SimpleNamespace(
+        printed=stage["printed"], request=request, params=stage["params"],
+        instances=built.instances if built else
+        [SimpleNamespace(component_id=request["servo"])],
+        fasteners=stage["fasteners"], purchased=built.purchased if built else {})
+    return export(design, result, directory)

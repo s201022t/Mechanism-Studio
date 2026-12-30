@@ -67,10 +67,7 @@ def run_arm_job(request: dict, directory: Path, library: dict) -> dict:
                   "metrics": {"size_mm": [round(v, 1) for v in size], "part_count": len(stage["printed"]),
                               "printed_volume_cm3": round(volume / 1000, 1)}}
         state.update(status="completed", results=[result], done=1, best=key, message="生成しました")
-        for name, shape in stage["printed"].items():
-            (directory / "best").mkdir(exist_ok=True)
-            kernel.write_step(shape, directory / "best" / f"{name}.step")
-            kernel.write_stl(shape, directory / "best" / f"{name}.stl")
+        search.export_mechanism(stage, request, result, directory / "best")
     _write(directory / "job.json", state)
     return state
 

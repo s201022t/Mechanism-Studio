@@ -95,6 +95,8 @@ function showMesh(data) {
     };
     return el('label', { className: 'row' }, el('span', { textContent: group }), box);
   }));
+  // the floor grid sits under the lowest point of whatever is shown
+  if (model.children.length) grid.position.z = new THREE.Box3().setFromObject(model).min.z;
   setView('iso');
 }
 
@@ -104,7 +106,7 @@ let request = null;
 
 const CONDITIONS = {
   track_mm: 'トレッド mm', line_sensor_pitch_mm: 'センサ間隔 mm', wheel_cover: 'タイヤカバー',
-  extension_grid: '拡張穴', lightening: '肉抜き', stroke_mm: 'ストローク mm', load_n: '必要荷重 N', module_mm: '歯車モジュール', teeth: 'ピニオン歯数',
+  extension_grid: '拡張穴', lightening: '肉抜き', stroke_mm: 'ストローク mm', lift_mm: '昇降量 mm', load_n: '必要荷重 N', module_mm: '歯車モジュール', teeth: 'ピニオン歯数',
 };
 
 function numberInput(value, onChange, step = 'any') {
