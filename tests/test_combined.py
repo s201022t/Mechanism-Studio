@@ -57,3 +57,17 @@ def test_arm_without_a_measured_shaft_cannot_be_mounted():
     del wanted["overrides"]["sg90-yffsfdc.shaft_offset"]
     result, _ = search.evaluate(wanted, LIBRARY, DECK)
     assert result["status"] == "rejected" and result["missing"] == ["sg90-yffsfdc.shaft_offset"]
+
+
+def test_long_robot_is_split_twice_and_every_piece_fits():
+    from mechstudio.cad import kernel
+
+    layout = {"controller": "rear", "rotate_controller": False, "battery": "front", "boards": "front", "caster": "front"}
+    design = base.generate(REQUEST, LIBRARY, layout)
+    assert len(design.facts["split"]["planes"]) == 2
+    pieces = [n for n in design.printed if n.startswith("base_")]
+    assert sorted(pieces) == ["base_front", "base_middle", "base_rear"]
+    for name in pieces:
+        assert len(kernel.solids(design.printed[name])) == 1
+        assert max(kernel.size(design.printed[name])) <= 180 + 1e-6
+    assert sum(1 for s in design.fasteners if s.name.startswith("split:")) == 4

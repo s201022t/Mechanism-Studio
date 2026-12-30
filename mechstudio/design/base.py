@@ -541,7 +541,7 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
 
     blocked = doubled(keepout)
     occupied = doubled(footprints)
-    lap_edges = [split["plane"] + s * r["split_lap"] / 2 for s in (-1, 1)] if split else []
+    lap_edges = [plane + s * r["split_lap"] / 2 for plane in split["planes"] for s in (-1, 1)] if split else []
 
     def clear_of(x, y, reach, areas):
         if any(math.hypot(x - min(max(x, k[0]), k[2]), y - min(max(y, k[1]), k[3])) < reach for k in areas):
@@ -762,9 +762,10 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
 
 
 def _plan_split(outline, limits, keepout, motor_zone, r, screw_holes=()) -> dict | None:
-    """One half-lap split across the oversize direction, or None if it fits.
+    """Half-lap splits across the oversize direction, or None if the plate fits.
 
-    A plate that is oversize in both X and Y is left whole; the build volume
+    One split is used when a line with room for two lap screws exists, otherwise
+    two. A plate that is oversize in both X and Y is left whole; the build volume
     check then reports the failure.
     """
     x0, y0, x1, y1 = outline
@@ -774,40 +775,57 @@ def _plan_split(outline, limits, keepout, motor_zone, r, screw_holes=()) -> dict
     axis = 0 if over_x else 1
     lap = r["split_lap"]
     lo, hi = (x0, x1) if axis == 0 else (y0, y1)
-    first, last = hi - limits[axis] + lap / 2, lo + limits[axis] - lap / 2
+    limit = limits[axis]
     reach = r["m3_counterbore"] / 2 + r["min_wall"]
+    other_lo, other_hi = (y0, y1) if axis == 0 else (x0, x1)
 
     def free(x, y):
         return (x0 + reach <= x <= x1 - reach and y0 + reach <= y <= y1 - reach and all(
             math.hypot(x - min(max(x, k[0]), k[2]), y - min(max(y, k[1]), k[3])) >= reach for k in keepout))
 
+    cache: dict[float, list | None] = {}
+
+    def screws(plane):
+        """Two lap screw positions far enough apart, or None."""
+        if plane not in cache:
+            cache[plane] = None
+            # the half-lap must not cut through a motor wall or an existing screw hole
+            if (axis == 0 or abs(plane) >= motor_zone + lap / 2 + 1) and \
+                    all(abs(pt[axis] - plane) >= lap / 2 + 4.0 for pt in screw_holes):
+                points = [((plane, v) if axis == 0 else (v, plane))
+                          for v in _frange(math.ceil(other_lo + reach), other_hi - reach, 1.0)]
+                points = [pt for pt in points if free(*pt)]
+                if points and math.dist(points[0], points[-1]) >= (other_hi - other_lo) * 0.4:
+                    cache[plane] = [points[0], points[-1]]
+        return cache[plane]
+
     middle = (lo + hi) / 2
-    candidates = sorted(_frange(math.ceil(first), last, 1.0), key=lambda c: (abs(c - middle), c))
-    if axis == 1:
-        candidates = [c for c in candidates if abs(c) >= motor_zone + lap / 2 + 1]
-    # the half-lap must not cut through a standoff or pillar screw hole
-    candidates = [c for c in candidates if all(abs(pt[axis] - c) >= lap / 2 + 4.0 for pt in screw_holes)]
-    other_lo, other_hi = (y0, y1) if axis == 0 else (x0, x1)
-    for plane in candidates:
-        points = [((plane, v) if axis == 0 else (v, plane))
-                  for v in _frange(math.ceil(other_lo + reach), other_hi - reach, 1.0)]
-        points = [pt for pt in points if free(*pt)]
-        if not points:
-            continue
-        pick = [points[0], points[-1]]
-        if math.dist(*pick) >= (other_hi - other_lo) * 0.4:
-            return {"axis": axis, "plane": plane, "screws": pick}
+    for plane in sorted(_frange(math.ceil(hi - limit + lap / 2), lo + limit - lap / 2, 1.0),
+                        key=lambda c: (abs(c - middle), c)):
+        if screws(plane):
+            return {"axis": axis, "planes": [plane], "screws": screws(plane)}
+
+    best = None
+    inner = [c for c in _frange(math.ceil(lo + lap + 4), hi - lap - 4, 1.0) if screws(c)]
+    for first in inner:
+        for second in inner:
+            pieces = (first + lap / 2 - lo, second - first + lap, hi - second + lap / 2)
+            if second - first >= lap + 10 and max(pieces) <= limit and (best is None or max(pieces) < best[0]):
+                best = (max(pieces), first, second)
+    if best:
+        return {"axis": axis, "planes": list(best[1:]), "screws": screws(best[1]) + screws(best[2])}
     raise DesignError("no split line leaves room for two lap screws", "no_solution")
 
 
 def _apply_split(design: Design, split: dict) -> None:
-    """Cut the base plate into two halves with a screwed half-lap."""
+    """Cut the base plate into two or three pieces joined by screwed half-laps."""
     r = design.params.rules
-    base = design.printed.pop("base_plate")
-    axis, plane = split["axis"], split["plane"]
+    rest = design.printed.pop("base_plate")
+    axis, planes = split["axis"], split["planes"]
     lap, clear = r["split_lap"], r["split_clearance"]
     zb, zt = design.facts["plate_bottom"], design.facts["plate_top"]
     zm = (zb + zt) / 2
+    boss = r["lap_boss_height"]
     far = 10000.0
 
     def slab(a, b, z_lo=-far, z_hi=far):
@@ -815,26 +833,31 @@ def _apply_split(design: Design, split: dict) -> None:
             return kernel.box(a, -far, z_lo, b, far, z_hi)
         return kernel.box(-far, a, z_lo, far, b, z_hi)
 
-    low = kernel.fuse([kernel.common(base, slab(-far, plane - lap / 2)),
-                       kernel.common(base, slab(plane - lap / 2, plane + lap / 2 - clear, z_hi=zm - clear / 2))])
-    high = kernel.cut(base, [slab(-far, plane + lap / 2, z_hi=zm + clear / 2),
-                             slab(-far, plane - lap / 2 + clear)])
-    # half the plate is too thin to hold a screw, so each lap screw gets a boss underneath
-    boss = r["lap_boss_height"]
-    low = kernel.fuse([low] + [kernel.cylinder((x, y, zb - boss), (0, 0, 1), r["m3_counterbore"] / 2 + r["min_wall"] - 0.5,
-                                               boss + 0.01) for x, y in split["screws"]])
-    cuts_low, cuts_high = [], []
-    for x, y in split["screws"]:
-        cuts_high.append(kernel.cylinder((x, y, zm - 1), (0, 0, 1), r["m3_clearance"] / 2, zt - zm + 2))
-        cuts_high.append(kernel.cylinder((x, y, zt), (0, 0, -1), r["m3_counterbore"] / 2, 1.0))
-        cuts_low.append(kernel.cylinder((x, y, zb - boss - 1), (0, 0, 1), r["m3_pilot"] / 2, zm - zb + boss + 2))
-    names = ("base_left", "base_right") if axis == 0 else ("base_rear", "base_front")
-    design.printed = {names[0]: kernel.cut(low, cuts_low), names[1]: kernel.cut(high, cuts_high),
-                      **design.printed}
-    design.facts["split"] = {"axis": "xy"[axis], "plane": plane}
+    pieces = []
+    for index, plane in enumerate(planes):
+        screws = split["screws"][2 * index:2 * index + 2]
+        low = kernel.fuse([kernel.common(rest, slab(-far, plane - lap / 2)),
+                           kernel.common(rest, slab(plane - lap / 2, plane + lap / 2 - clear, z_hi=zm - clear / 2))])
+        rest = kernel.cut(rest, [slab(-far, plane + lap / 2, z_hi=zm + clear / 2),
+                                 slab(-far, plane - lap / 2 + clear)])
+        # half the plate is too thin to hold a screw, so each lap screw gets a boss underneath
+        low = kernel.fuse([low] + [kernel.cylinder((x, y, zb - boss), (0, 0, 1),
+                                                   r["m3_counterbore"] / 2 + r["min_wall"] - 0.5, boss + 0.01)
+                                   for x, y in screws])
+        pieces.append(kernel.cut(low, [kernel.cylinder((x, y, zb - boss - 1), (0, 0, 1), r["m3_pilot"] / 2,
+                                                       zm - zb + boss + 2) for x, y in screws]))
+        cuts = [kernel.cylinder((x, y, zm - 1), (0, 0, 1), r["m3_clearance"] / 2, zt - zm + 2) for x, y in screws]
+        cuts += [kernel.cylinder((x, y, zt), (0, 0, -1), r["m3_counterbore"] / 2, 1.0) for x, y in screws]
+        rest = kernel.cut(rest, cuts)
+    pieces.append(rest)
+
+    ends = ("base_left", "base_right") if axis == 0 else ("base_rear", "base_front")
+    names = [ends[0], ends[1]] if len(pieces) == 2 else [ends[0], "base_middle", ends[1]]
+    design.printed = {**dict(zip(names, pieces)), **design.printed}
+    design.facts["split"] = {"axis": "xy"[axis], "plane": planes[0], "planes": planes}
     del design.part_info["base_plate"]
-    design.part_info[names[0]] = {"stage": 0, "removal": ()}
-    design.part_info[names[1]] = {"stage": 0, "removal": ()}
+    for name in names:
+        design.part_info[name] = {"stage": 0, "removal": ()}
     for i, (x, y) in enumerate(split["screws"]):
         design.fasteners.append(Fastener(f"split:screw_{i + 1}", (x, y, zt - 1.0), (0, 0, -1),
                                          fixtures.standard_length(zt - 1.0 - zb + boss), 0))
