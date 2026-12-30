@@ -22,11 +22,16 @@ STRAP_W = 10.0
 STRAP_T = 1.0
 SLOT_W = 2.5
 STANDARD_LENGTHS = (4, 5, 6, 8, 10, 12, 16, 20, 25, 30)
+NUT_FLATS, NUT_T = 5.5, 2.4            # M3 hexagon nut (ISO 4032)
+SHIM_T, SHIMS = 0.6, 2                 # sensor height adjustment
+PEG_D = 2.0
+# thread: (clearance hole, head diameter, head height, counterbore)
+SCREWS = {3.0: (3.4, 5.5, 3.0, 6.2), 2.5: (2.9, 4.5, 2.5, 5.2)}
 
 
 @dataclass
 class Fastener:
-    """An M3 screw. ``seat`` is under the head; ``direction`` points into the joint."""
+    """A metric screw, M3 unless ``thread`` says otherwise. ``seat`` is under the head; ``direction`` points into the joint."""
     name: str
     seat: tuple[float, float, float]
     direction: tuple[float, float, float]
@@ -35,18 +40,26 @@ class Fastener:
     into: str = "plastic"       # plastic | component
     grub: bool = False          # headless set screw
     bench: bool = False         # driven while the sub-assembly is still on the bench
+    thread: float = 3.0
+    on_part: bool = False       # the head bears on a purchased part, not on printed material
 
     def shape(self, rules: dict):
-        shank = kernel.cylinder(self.seat, self.direction, rules["m3_pilot"] / 2 - 0.05, self.length)
+        radius = rules["m3_pilot"] / 2 - 0.05 if self.thread == 3.0 else self.thread / 2 - 0.25
+        shank = kernel.cylinder(self.seat, self.direction, radius, self.length)
         if self.grub:
             return shank
         back = tuple(-c for c in self.direction)
-        head = kernel.cylinder(self.seat, back, rules["m3_head_diameter"] / 2, rules["m3_head_height"])
+        head = kernel.cylinder(self.seat, back, self.head(rules)[0] / 2, self.head(rules)[1])
         return kernel.fuse([head, shank])
+
+    def head(self, rules: dict) -> tuple[float, float]:
+        if self.thread == 3.0:
+            return rules["m3_head_diameter"], rules["m3_head_height"]
+        return SCREWS[self.thread][1], SCREWS[self.thread][2]
 
     @property
     def designation(self) -> str:
-        return f"M3x{self.length:g}{' set screw' if self.grub else ''}"
+        return f"M{self.thread:g}x{self.length:g}{' set screw' if self.grub else ''}"
 
 
 @dataclass
@@ -56,6 +69,7 @@ class Fixing:
     parts: dict = field(default_factory=dict)     # extra printed parts
     fasteners: list = field(default_factory=list)
     purchased: dict = field(default_factory=dict)  # name -> (shape, bom label)
+    info: dict = field(default_factory=dict)       # part name -> assembly stage and removal path
 
 
 def standard_length(wanted: float) -> float:
@@ -171,4 +185,76 @@ def caster_socket(cx, cy, diameter, height, plate_bottom, rules, stage) -> Fixin
         fixing.fasteners.append(Fastener(f"caster:set_screw_{index + 1}",
                                          (cx + way * (diameter / 2 + 4.0), cy, z), (-way, 0, 0),
                                          4, stage, grub=True))
+    return fixing
+
+
+def hexagon(centre, axis: str, flats: float, length: float):
+    """Hexagonal prism of ``length`` from ``centre`` along +z or +x (a flat pair faces y)."""
+    cx, cy, cz = centre
+    half, far = flats / 2, flats
+    if axis == "z":
+        slab = kernel.box(cx - far, cy - half, cz, cx + far, cy + half, cz + length)
+        turn = (0, 0, 1)
+    else:
+        slab = kernel.box(cx, cy - half, cz - far, cx + length, cy + half, cz + far)
+        turn = (1, 0, 0)
+    result = slab
+    for angle in (60, 120):
+        result = kernel.common(result, kernel.rotate(slab, centre, turn, angle))
+    return result
+
+
+def threaded_socket(cx, cy, thread, length, height, plate, rules) -> Fixing:
+    """A boss under the plate with a blind pilot that a screw-in caster threads into."""
+    z0, z1 = plate
+    boss = kernel.cylinder((cx, cy, height), (0, 0, 1), thread / 2 + 4.0, z0 - height + 0.01)
+    depth = min(length, z1 - height) + 0.01
+    return Fixing(add=[boss], cut=[kernel.cylinder((cx, cy, height - 0.01), (0, 0, 1),
+                                                   thread / 2 - 0.5, depth)])
+
+
+def board_screw_mount(name, cx, hole_y, front_y, half_x, face, board_t, height, plate, rules) -> Fixing:
+    """A board hanging under the plate on one M3 screw into a captive nut.
+
+    A spacer sets the height, its side rails stop the board turning, two pegs stop
+    the spacer turning, and two thin shims can be removed or added.
+    """
+    z0, z1 = plate
+    top = face + height                        # back of the board
+    stack = z0 - top
+    block = stack - SHIMS * SHIM_T
+    hole_r = rules["m3_clearance"] / 2
+    back_y = front_y - 15.4
+    front_y = front_y + 1.2                    # material around the front peg
+    pegs = [(cx, front_y - 2.5), (cx, hole_y - 5.7)]
+    wall = rules["min_wall"]
+    body = [kernel.box(cx - half_x - FIT / 2 - wall, back_y, top, cx + half_x + FIT / 2 + wall, front_y, top + block)]
+    for way in (-1, 1):                        # rails beside the board
+        xa, xb = sorted((cx + way * (half_x + FIT / 2), cx + way * (half_x + FIT / 2 + wall)))
+        body.append(kernel.box(xa, back_y, top - board_t, xb, front_y, top + 0.01))
+    body += [kernel.cylinder((x, y, top + block - 0.01), (0, 0, 1), PEG_D / 2, SHIMS * SHIM_T + 1.5)
+             for x, y in pegs]
+    fixing = Fixing()
+    fixing.parts[f"spacer_{name}"] = kernel.cut(kernel.fuse(body), [kernel.cylinder(
+        (cx, hole_y, top - 1), (0, 0, 1), hole_r, block + 2)])
+    for index in range(SHIMS):
+        z = top + block + index * SHIM_T
+        shim = kernel.box(cx - half_x - wall, back_y, z, cx + half_x + wall, front_y, z + SHIM_T)
+        cuts = [kernel.cylinder((cx, hole_y, z - 1), (0, 0, 1), hole_r, SHIM_T + 2)]
+        cuts += [kernel.cylinder((x, y, z - 1), (0, 0, 1), PEG_D / 2 + 0.15, SHIM_T + 2) for x, y in pegs]
+        fixing.parts[f"shim_{name}_{index + 1}"] = kernel.cut(shim, cuts)
+        # pushed up from below: the upper shim first, then the next, the spacer, and the board
+        fixing.info[f"shim_{name}_{index + 1}"] = {"stage": 1.5 - index / 10, "removal": ((0, 0, -40),)}
+    fixing.info[f"spacer_{name}"] = {"stage": 1.6, "removal": ((0, 0, -40),)}
+    fixing.cut.append(kernel.cylinder((cx, hole_y, z0 - 1), (0, 0, 1), hole_r, z1 - z0 + 2))
+    fixing.cut += [kernel.cylinder((x, y, z0 - 0.01), (0, 0, 1), PEG_D / 2 + 0.15, 1.8) for x, y in pegs]
+    fixing.cut.append(hexagon((cx, hole_y, z1 - NUT_T), "z", NUT_FLATS + 0.3, NUT_T + 1))
+    nut = kernel.cut(hexagon((cx, hole_y, z1 - NUT_T), "z", NUT_FLATS, NUT_T),
+                     [kernel.cylinder((cx, hole_y, z1 - NUT_T - 1), (0, 0, 1), rules["m3_pilot"] / 2, NUT_T + 2)])
+    fixing.purchased[f"nut_{name}"] = (nut, "M3 nut")
+    seat = face + height - board_t
+    grip = z1 - seat                           # head to the top face of the nut
+    length = next((n for n in reversed(STANDARD_LENGTHS) if n <= grip + 1e-9), STANDARD_LENGTHS[0])
+    fixing.fasteners.append(Fastener(f"{name}:screw", (cx, hole_y, seat), (0, 0, 1), length, 2.6,
+                                     into="nut", on_part=True))
     return fixing

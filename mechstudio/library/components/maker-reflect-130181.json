@@ -8,50 +8,95 @@
   "color": "#1f7a4d",
   "params": {
     "length_x": {
-      "value": null,
+      "value": 8.4,
       "unit": "mm",
-      "confidence": "unknown",
-      "source": "",
+      "confidence": "datasheet",
+      "source": "https://akizukidenshi.com/goodsaffix/MAKER-REFLECT%20Datasheet.pdf (Cytron Rev 1.0, fig. 3, read 2026-12-31)",
       "note": ""
     },
     "length_y": {
-      "value": null,
+      "value": 18.1,
       "unit": "mm",
-      "confidence": "unknown",
-      "source": "",
-      "note": ""
+      "confidence": "datasheet",
+      "source": "https://akizukidenshi.com/goodsaffix/MAKER-REFLECT%20Datasheet.pdf (Cytron Rev 1.0, fig. 3, read 2026-12-31)",
+      "note": "PCB: 11.1 + 7.0"
     },
     "height": {
-      "value": null,
+      "value": 4.2,
       "unit": "mm",
-      "confidence": "unknown",
+      "confidence": "datasheet",
+      "source": "https://akizukidenshi.com/goodsaffix/MAKER-REFLECT%20Datasheet.pdf (Cytron Rev 1.0, fig. 3, read 2026-12-31)",
+      "note": ""
+    },
+    "hole_diameter": {
+      "value": 3.0,
+      "unit": "mm",
+      "confidence": "datasheet",
+      "source": "https://akizukidenshi.com/goodsaffix/MAKER-REFLECT%20Datasheet.pdf (Cytron Rev 1.0, fig. 3, read 2026-12-31)",
+      "note": ""
+    },
+    "hole_from_front": {
+      "value": 7.0,
+      "unit": "mm",
+      "confidence": "datasheet",
+      "source": "https://akizukidenshi.com/goodsaffix/MAKER-REFLECT%20Datasheet.pdf (Cytron Rev 1.0, fig. 3, read 2026-12-31)",
+      "note": "from the sensor end of the PCB"
+    },
+    "pin_length": {
+      "value": 5.6,
+      "unit": "mm",
+      "confidence": "datasheet",
+      "source": "https://akizukidenshi.com/goodsaffix/MAKER-REFLECT%20Datasheet.pdf (Cytron Rev 1.0, fig. 3, read 2026-12-31)",
+      "note": "header pins beyond the connector end"
+    },
+    "board_thickness": {
+      "value": 1.6,
+      "unit": "mm",
+      "confidence": "assumed",
       "source": "",
+      "note": "not on the datasheet"
+    },
+    "sensing_distance_min": {
+      "value": 1.0,
+      "unit": "mm",
+      "confidence": "datasheet",
+      "source": "https://akizukidenshi.com/goodsaffix/MAKER-REFLECT%20Datasheet.pdf (Cytron Rev 1.0, fig. 3, read 2026-12-31)",
+      "note": "VCC 5 V, black line on white"
+    },
+    "sensing_distance_max": {
+      "value": 40.0,
+      "unit": "mm",
+      "confidence": "datasheet",
+      "source": "https://akizukidenshi.com/goodsaffix/MAKER-REFLECT%20Datasheet.pdf (Cytron Rev 1.0, fig. 3, read 2026-12-31)",
       "note": ""
     },
     "sensing_height": {
-      "value": null,
+      "value": 5.0,
       "unit": "mm",
-      "confidence": "unknown",
-      "source": "",
-      "note": ""
+      "confidence": "planning",
+      "source": "owner statement 2026-12-31 (docs/T00_AUTONOMOUS_INSTRUCTIONS.md)",
+      "note": "design default, floor to detecting face"
     }
   },
-  "notes": [],
+  "notes": [
+    "Fixed with an M3 screw and nut through the 3 mm hole (owner reports this works)."
+  ],
   "ports": [
     {
       "name": "signal",
-      "face": "+z",
+      "face": "-y",
       "at": [
         0,
-        0,
-        6
+        -11.85,
+        1.7
       ],
-      "depth": 6,
+      "depth": 14,
       "diameter": 3,
+      "width": 7.8,
+      "height": 3.0,
       "bend_radius": null,
       "confidence": "assumed",
-      "note": "Position not documented. Assumed for space reservation only; check the real part",
-      "diameter_confidence": "planning"
+      "note": "3-pin header points out of the connector end (datasheet). Plug housing size assumed"
     }
   ]
 }

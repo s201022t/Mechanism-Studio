@@ -111,7 +111,8 @@ def check_retention(design, report: Report, everything: Bodies) -> None:
             # holding one end only would let the part tip out: stops must straddle the centre
             lo, hi = kernel.bbox(inst.shape)
             cx, cy = (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2
-            if not (extent[0] < cx < extent[2] and extent[1] < cy < extent[3]):
+            # a board clamped by a screw cannot tip about that screw
+            if inst.fixing != "screwed_nut" and not (extent[0] < cx < extent[2] and extent[1] < cy < extent[3]):
                 free.append(label + "(片側)")
         if inst.fixing == "adhesive" and free == ["+z"]:
             adhesive.append(inst.key)
@@ -154,7 +155,18 @@ def check_fasteners(design, report: Report) -> None:
             if engaged < needed - 0.05:
                 short.append(f"{screw.name}: {engaged:.1f} < {needed:g}")
         # the head must bear on printed material (board screws bear on the board itself)
-        if not screw.grub and not screw.name.startswith("controller:"):
+        if screw.into == "nut":
+            nut = design.purchased.get("nut_" + screw.name.split(":")[0])
+            tip = [start[i] + screw.length * way[i] for i in range(3)]
+            caught = 0.0
+            if nut:
+                lo, hi = kernel.bbox(nut[0])
+                axis = max(range(3), key=lambda i: abs(way[i]))
+                if all(lo[i] <= start[i] <= hi[i] for i in range(3) if i != axis):
+                    caught = max(0.0, (tip[axis] - lo[axis]) if way[axis] > 0 else (hi[axis] - tip[axis]))
+            if caught < 1.6 - 0.05:
+                short.append(f"{screw.name}: ナットへの掛かり {caught:.1f} < 1.6")
+        if not screw.grub and not screw.on_part and not screw.name.startswith("controller:"):
             seats.append(screw)
     for screw in seats:
         way = screw.direction
@@ -167,7 +179,8 @@ def check_fasteners(design, report: Report) -> None:
         supported = 0
         for k in range(12):
             angle = 2 * math.pi * k / 12 + 0.1
-            point = tuple(screw.seat[i] + 0.15 * way[i] + 2.35 * (math.cos(angle) * u[i] + math.sin(angle) * v[i])
+            probe_r = screw.head(design.params.rules)[0] / 2 - 0.4
+            point = tuple(screw.seat[i] + 0.15 * way[i] + probe_r * (math.cos(angle) * u[i] + math.sin(angle) * v[i])
                           for i in range(3))
             for name, shape in design.printed.items():
                 lo, hi = probes.setdefault(name, (None, kernel.bbox(shape)))[1]
@@ -193,7 +206,7 @@ def check_tool_access(design, report: Report, everything: Bodies) -> None:
         if screw.bench:            # access was checked on the sub-assembly by itself
             continue
         back = tuple(-c for c in screw.direction)
-        outer = 0.0 if screw.grub else r["m3_head_height"]
+        outer = 0.0 if screw.grub else screw.head(r)[1]
         start = tuple(screw.seat[i] + (outer + 0.05) * back[i] for i in range(3))
         keep = lambda name, stage, s=screw: stage <= s.stage and name != s.name
         if screw.name.startswith("controller:"):      # its head sits among the parts on the board
@@ -264,6 +277,13 @@ def check_wheel_keying(design, report: Report, inputs) -> None:
         turned = kernel.rotate(wheel, (0, 0, axis_z), (1, 0, 0), 15)
         if kernel.interference_volume(turned, motor.shape) < 0.1:
             free.append(f"{side}: 空転する")
+        tire = next((i for i in design.instance("tire") if i.key.split(":")[1] == side), None)
+        if tire is not None and "hex_flats" in design.params.component(tire.component_id).params:
+            slipping = kernel.rotate(tire.shape, (0, 0, axis_z), (1, 0, 0), 15)
+            if kernel.interference_volume(slipping, wheel) < 0.1:
+                free.append(f"{side}: 市販ホイールが六角で空転する")
+            if not any(s.name == f"wheel_{side}:axle_screw" for s in design.fasteners):
+                free.append(f"{side}: 市販ホイールの抜け止めがない")
         if not any(s.name == f"wheel_{side}:set_screw" for s in design.fasteners):
             free.append(f"{side}: 抜け止めがない")
     report.add("wheel_coupling", "ホイールがD軸に回り止めされ、止めネジがある", not free, "; ".join(free),

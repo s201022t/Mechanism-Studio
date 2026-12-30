@@ -114,7 +114,9 @@ def verify(design: Design) -> Report:
     motor = design.instance("motor")[0].component_id
     spacing = p.value(motor, "mount_hole_spacing").value
     boss = p.value(motor, "boss_diameter").value
-    motor_inputs = p.evidence(f"{motor}.mount_hole_spacing", f"{motor}.shaft_offset", f"{motor}.body_diameter")
+    motor_inputs = p.evidence(f"{motor}.mount_hole_spacing", f"{motor}.shaft_offset", f"{motor}.body_diameter",
+                              f"{motor}.mount_thread")
+    screw_hole = p.value(motor, "mount_thread").value + 0.4
 
     missing, measured = [], {}
     for inst in design.instance("motor"):
@@ -122,7 +124,7 @@ def verify(design: Design) -> Report:
         found = []
         for dz in (-spacing / 2, spacing / 2):
             point = (face[0], face[1], face[2] + dz)
-            hole = _find_hole(all_holes, point, direction, r["m3_clearance"] - 0.2, r["m3_clearance"] + 0.2)
+            hole = _find_hole(all_holes, point, direction, screw_hole - 0.2, screw_hole + 0.2)
             if hole is None:
                 missing.append(f"{inst.key} z={point[2]:.2f}")
                 continue
@@ -192,7 +194,7 @@ def verify(design: Design) -> Report:
 
     track_measured = None
     tires = design.instance("tire")
-    centres = [kernel.center_of_volume(t.shape)[0] for t in tires]
+    centres = [sum(corner[0] for corner in kernel.bbox(t.shape)) / 2 for t in tires]   # the hub is off-centre
     track_measured = round(abs(centres[1] - centres[0]), 3)
     report.add("track", "トレッドが指定値と一致", abs(track_measured - request["track_mm"]) < 0.01,
                measured=track_measured, required=request["track_mm"], critical=False)

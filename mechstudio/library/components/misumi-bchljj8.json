@@ -8,21 +8,63 @@
   "color": "#c0c4cc",
   "params": {
     "height": {
-      "value": null,
+      "value": 8.0,
       "unit": "mm",
-      "confidence": "unknown",
-      "source": "",
-      "note": ""
+      "confidence": "assumed",
+      "source": "owner statement 2026-12-31; official pages (jp/sg.misumi-ec.com) refused automated access (HTTP 403)",
+      "note": "H=8 taken as seating face to ball tip (L1 included), which matches the L=10 thread"
     },
     "body_diameter": {
-      "value": null,
+      "value": 15.01,
       "unit": "mm",
-      "confidence": "unknown",
+      "confidence": "assumed",
       "source": "",
+      "note": "across corners of the 13 mm hexagon"
+    },
+    "thread_diameter": {
+      "value": 8.0,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "owner statement 2026-12-31; official pages (jp/sg.misumi-ec.com) refused automated access (HTTP 403)",
+      "note": "M8"
+    },
+    "thread_length": {
+      "value": 10.0,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "owner statement 2026-12-31; official pages (jp/sg.misumi-ec.com) refused automated access (HTTP 403)",
+      "note": "L"
+    },
+    "ball_protrusion": {
+      "value": 2.8,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "owner statement 2026-12-31; official pages (jp/sg.misumi-ec.com) refused automated access (HTTP 403)",
+      "note": "L1"
+    },
+    "ball_diameter": {
+      "value": 8.73,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "owner statement 2026-12-31; official pages (jp/sg.misumi-ec.com) refused automated access (HTTP 403)",
+      "note": ""
+    },
+    "hex_flats": {
+      "value": 13.0,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "owner statement 2026-12-31; official pages (jp/sg.misumi-ec.com) refused automated access (HTTP 403)",
+      "note": ""
+    },
+    "load_rating": {
+      "value": 7.0,
+      "unit": "N",
+      "confidence": "user_reported",
+      "source": "owner statement 2026-12-31; official pages (jp/sg.misumi-ec.com) refused automated access (HTTP 403)",
       "note": ""
     }
   },
   "notes": [
-    "Dimensions and fixing method not confirmed."
+    "Screw-in ball roller. The meaning of H is an interpretation: check the total height on the real part."
   ]
 }

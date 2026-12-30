@@ -64,7 +64,7 @@ def test_controller_holes_match_datasheet(design):
 
 
 def test_purchased_parts_are_not_printed(design):
-    structures = ("base_", "wheel_left", "wheel_right", "wheel_cover_", "controller_deck", "clip_")
+    structures = ("base_", "wheel_left", "wheel_right", "wheel_cover_", "controller_deck", "clip_", "spacer_", "shim_")
     assert all(name.startswith(structures) for name in design.printed), sorted(design.printed)
 
 
@@ -142,11 +142,11 @@ def test_t23_impossible_track_is_explained():
 
 def test_unknown_dimension_is_requested_not_guessed():
     missing = request()
-    del missing["overrides"]["tamiya-54994.outer_diameter"]
+    del missing["overrides"]["cytron-motion-2350-pro.board_thickness"]
     with pytest.raises(DesignError) as error:
         base.generate(missing, LIBRARY, LAYOUT)
     assert error.value.kind == "missing_input"
-    assert "tamiya-54994.outer_diameter" in error.value.missing
+    assert "cytron-motion-2350-pro.board_thickness" in error.value.missing
 
 
 def test_exports_reload_with_same_volume(design, tmp_path):

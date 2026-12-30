@@ -199,8 +199,26 @@ def obstacles(design) -> list:
     return shapes + [s for _, s in design.motion] + _rotating_envelopes(design)
 
 
-def _attempt(grid, start, end, diameter, radius, cache, routed_cells, floor_z, wire) -> list | None:
-    clearance = diameter / 2 + MARGIN
+def _clips(line, radius, solids) -> bool:
+    """Whether the swept wire really overlaps printed material (the grid is only 'nearly' right)."""
+    line = resample(line, 6.0) if len(line) > 3 else line
+    for p, q in zip(line, line[1:]):
+        length = math.dist(p, q)
+        if length < 0.05:
+            continue
+        lo = [min(p[i], q[i]) - radius for i in range(3)]
+        hi = [max(p[i], q[i]) + radius for i in range(3)]
+        near = [s for s, (a, b) in solids if all(hi[i] > a[i] and b[i] > lo[i] for i in range(3))]
+        if not near:
+            continue
+        piece = kernel.cylinder(p, tuple(q[i] - p[i] for i in range(3)), radius, length)
+        if any(kernel.interference_volume(piece, s) > 0.01 for s in near):
+            return True
+    return False
+
+
+def _attempt(grid, start, end, diameter, radius, cache, routed_cells, floor_z, wire, extra=0.0) -> list | None:
+    clearance = diameter / 2 + MARGIN + extra
     if clearance not in cache:
         cache[clearance] = grid.blocked(clearance)
     blocked = cache[clearance] | {c for cells, _ in routed_cells for c in cells}
@@ -267,6 +285,7 @@ def route(design) -> None:
     used: set[str] = set()
     cache: dict[float, set] = {}
     routed_cells: list = []
+    printed = [(s, kernel.bbox(s)) for n, s in design.printed.items() if n.startswith(("base_", "controller_deck"))]
 
     def position(instance):
         a, b = kernel.bbox(instance.shape)
@@ -291,6 +310,9 @@ def route(design) -> None:
             wire.update(to_port=end.name, diameter=diameter, bend_radius=required, problem="",
                         confidence=[start.confidence, end.confidence])
             line = _attempt(grid, start, end, diameter, radius, cache, routed_cells, floor_z, wire)
+            if line and _clips(line, diameter / 2, printed):      # plan again with more room
+                wire["problem"] = ""
+                line = _attempt(grid, start, end, diameter, radius, cache, routed_cells, floor_z, wire, 0.8) or line
             if line:
                 break
         if not line:

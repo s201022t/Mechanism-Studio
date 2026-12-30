@@ -1,0 +1,71 @@
+{
+  "id": "tamiya-53468",
+  "name": "TAMIYA OP.468 ミディアムナロー ホイール+タイヤ",
+  "category": "wheel",
+  "manufacturer": "TAMIYA",
+  "part_number": "53468",
+  "revision": null,
+  "color": "#d8d8d8",
+  "params": {
+    "width": {
+      "value": 24.0,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "owner statement 2026-12-31 (docs/T00_AUTONOMOUS_INSTRUCTIONS.md)",
+      "note": "24mm also appears on the product page without saying what it measures"
+    },
+    "outer_diameter": {
+      "value": 62.0,
+      "unit": "mm",
+      "confidence": "user_reported",
+      "source": "owner statement 2026-12-31 (docs/T00_AUTONOMOUS_INSTRUCTIONS.md)",
+      "note": "tyre fitted; mounted diameter not confirmed"
+    },
+    "inner_diameter": {
+      "value": 52.0,
+      "unit": "mm",
+      "confidence": "listing",
+      "source": "retailer listings (RCJaz, SC Models) seen via search 2026-12-31",
+      "note": "rim; another listing says 48"
+    },
+    "offset": {
+      "value": 2.0,
+      "unit": "mm",
+      "confidence": "listing",
+      "source": "https://www.tamiya.com/japan/products/53468/index.html",
+      "note": "sign convention not stated"
+    },
+    "hex_flats": {
+      "value": 12.0,
+      "unit": "mm",
+      "confidence": "listing",
+      "source": "Modelsport listing: 12mm hex fitting, seen via search 2026-12-31",
+      "note": ""
+    },
+    "hex_depth": {
+      "value": 4.0,
+      "unit": "mm",
+      "confidence": "assumed",
+      "source": "",
+      "note": "depth of the hex socket"
+    },
+    "hex_seat_depth": {
+      "value": 10.0,
+      "unit": "mm",
+      "confidence": "assumed",
+      "source": "",
+      "note": "from the inner side face of the tyre to the bottom of the hex socket side of the hub"
+    },
+    "hub_thickness": {
+      "value": 6.0,
+      "unit": "mm",
+      "confidence": "assumed",
+      "source": "",
+      "note": "hub from the hex seat to the face the axle screw bears on"
+    }
+  },
+  "notes": [
+    "Purchased wheel with tyre. The engine prints a 12 mm hex adapter for the motor shaft.",
+    "Hub depths are not published. Measure hex_seat_depth and hub_thickness before manufacturing."
+  ]
+}

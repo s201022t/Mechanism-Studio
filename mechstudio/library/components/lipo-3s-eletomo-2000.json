@@ -11,21 +11,21 @@
       "value": 105.0,
       "unit": "mm",
       "confidence": "user_reported",
-      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement); owner statement 2026-12-31 (docs/T00_AUTONOMOUS_INSTRUCTIONS.md)",
       "note": ""
     },
     "length_y": {
       "value": 20.0,
       "unit": "mm",
       "confidence": "user_reported",
-      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement); owner statement 2026-12-31 (docs/T00_AUTONOMOUS_INSTRUCTIONS.md)",
       "note": ""
     },
     "height": {
       "value": 16.0,
       "unit": "mm",
       "confidence": "user_reported",
-      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement); owner statement 2026-12-31 (docs/T00_AUTONOMOUS_INSTRUCTIONS.md)",
       "note": ""
     },
     "mass": {

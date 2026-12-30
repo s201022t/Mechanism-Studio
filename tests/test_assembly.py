@@ -154,7 +154,7 @@ def test_m3_extension_holes_and_sensor_height():
 
 
 @pytest.mark.parametrize("change", [{"sensor_ground_height_mm": 1.0}, {"extension_standard": "imperial"},
-                                    {"overrides": {"tamiya-54994.inner_diameter": 75}}])
+                                    {"overrides": {"tamiya-53468.inner_diameter": 75}}])
 def test_impossible_requests_are_rejected(change):
     base, library, request = _example()
     for key, value in change.items():
@@ -165,7 +165,10 @@ def test_impossible_requests_are_rejected(change):
 
 def test_unknown_rim_diameter_is_requested_not_guessed():
     base, library, request = _example()
-    del request["overrides"]["tamiya-54994.inner_diameter"]
+    for part in request["components"]:          # a bare tyre whose bead diameter nobody has measured
+        if part["id"] == "tamiya-53468":
+            part["id"] = "tamiya-54994"
+    request["overrides"]["tamiya-54994.outer_diameter"] = 62
     with pytest.raises(base.DesignError) as error:
         base.generate(request, library, base.layouts()[0])
     assert any("inner_diameter" in str(item) for item in [*error.value.missing, error.value])

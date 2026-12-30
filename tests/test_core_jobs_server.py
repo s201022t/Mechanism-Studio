@@ -59,7 +59,7 @@ def test_job_time_limit_then_resume(tmp_path):
 
 def test_job_reports_missing_input_and_stops_early(tmp_path):
     data = request()
-    del data["overrides"]["misumi-bchljj8.height"]
+    del data["overrides"]["cytron-motion-2350-pro.board_thickness"]
     state = runner.run_job(data, tmp_path, max_candidates=4, workers=1)
     assert state["status"] == "needs_input" and state["done"] < 4 and state["best"] is None
 

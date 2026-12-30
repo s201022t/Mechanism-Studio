@@ -18,7 +18,7 @@
       "value": 19.0,
       "unit": "mm",
       "confidence": "user_reported",
-      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement); owner statement 2026-12-31 (docs/T00_AUTONOMOUS_INSTRUCTIONS.md)",
       "note": "approximate"
     },
     "motor_length": {
@@ -32,14 +32,14 @@
       "value": 4.0,
       "unit": "mm",
       "confidence": "user_reported",
-      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement); owner statement 2026-12-31 (docs/T00_AUTONOMOUS_INSTRUCTIONS.md)",
       "note": ""
     },
     "shaft_length": {
       "value": 12.0,
       "unit": "mm",
       "confidence": "user_reported",
-      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
+      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement); owner statement 2026-12-31 (docs/T00_AUTONOMOUS_INSTRUCTIONS.md)",
       "note": ""
     },
     "dflat_length": {
@@ -82,7 +82,7 @@
       "unit": "mm",
       "confidence": "user_reported",
       "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
-      "note": ""
+      "note": "two holes, vertical pair. M3 or M2.5 not confirmed; 2.5 can be set and regenerated"
     },
     "shaft_offset": {
       "value": 0.0,

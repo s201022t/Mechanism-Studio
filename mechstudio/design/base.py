@@ -156,6 +156,9 @@ def _footprint(params: Params, component_id: str, role: str, index: int) -> Item
         return Item(key, component_id, role, size, fixing="captured", plug=tuple(plug))
     size = (params.get(component_id, "length_x"), params.get(component_id, "length_y"),
             params.get(component_id, "height"))
+    if "hole_from_front" in component.params:          # one screw through the board, header pins behind
+        size = (size[0], size[1] + params.get(component_id, "pin_length"), size[2])
+        return Item(key, component_id, role, size, fixing="screwed_nut")
     fixing = "adhesive" if component.category == "breadboard" else "captured"
     return Item(key, component_id, role, size, fixing=fixing)
 
@@ -228,6 +231,15 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
     rim_d = p.get(tire, "inner_diameter")
     shaft_d, flat_t = p.get(motor, "shaft_diameter"), p.get(motor, "dflat_thickness")
     caster_h, caster_d = p.get(caster, "height"), p.get(caster, "body_diameter")
+    threaded = "thread_diameter" in p.component(caster).params
+    if threaded:
+        thread_d, thread_l = p.get(caster, "thread_diameter"), p.get(caster, "thread_length")
+        ball_d, ball_out = p.get(caster, "ball_diameter"), p.get(caster, "ball_protrusion")
+    bought = "hex_flats" in p.component(tire).params       # wheel and tyre bought as one
+    if bought:
+        hex_flats, hex_depth = p.get(tire, "hex_flats"), p.get(tire, "hex_depth")
+        seat_depth, hub_t = p.get(tire, "hex_seat_depth"), p.get(tire, "hub_thickness")
+    thread = p.get(motor, "mount_thread")
     track = request.get("track_mm")
     if not isinstance(track, (int, float)) or isinstance(track, bool) or not 40 <= track <= 600:
         raise DesignError("track_mm (40..600) is required", "missing_input", ["track_mm"])
@@ -242,6 +254,11 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
     if offset != 0:
         raise DesignError("off-centre gearmotor shafts are not supported yet", "geometry")
 
+    if thread not in fixtures.SCREWS:
+        raise DesignError(f"motor screw M{thread:g} is not supported (M3 or M2.5)", "no_solution")
+    clearance, head_d, head_h, counterbore = fixtures.SCREWS[thread]
+    if thread == 3.0:
+        clearance, head_h, counterbore = r["m3_clearance"], r["m3_head_height"], r["m3_counterbore"]
     axis_z = wheel_d / 2
     plate_t = r["plate_thickness"]
     plate_top = axis_z - body_d / 2 - 0.5
@@ -259,12 +276,16 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
     if motor_gap < 2 * conn[2]:
         raise DesignError(f"motor rear gap {motor_gap:.1f} mm cannot take two connectors of depth {conn[2]:g} mm; "
                           f"increase track_mm by at least {2 * conn[2] - motor_gap:.1f} mm", "no_solution")
-    if spacing / 2 - r["m3_counterbore"] / 2 < boss_d / 2 + r["boss_clearance"] + r["min_wall"] - 1e-9:
+    if spacing / 2 - counterbore / 2 < boss_d / 2 + r["boss_clearance"] + r["min_wall"] - 1e-9:
         raise DesignError("motor screw counterbores would break into the boss hole", "geometry")
     if caster_h > plate_bottom + 1e-9:
         raise DesignError(f"caster height {caster_h:g} mm exceeds the plate underside {plate_bottom:.1f} mm",
                           "no_solution")
 
+    if bought and threaded and caster_h + thread_l > plate_top + 0.5:
+        raise DesignError("the caster thread would stick out above the plate", "no_solution")
+    if bought and not face_x + shaft_l + 3.0 <= tire_inner + seat_depth + hex_depth - 4.0:
+        raise DesignError("the hex adapter cannot hold the axle screw beyond the motor shaft", "no_solution")
     if not 2 * (wheel.HUB_R + wheel.RIM_T + 2) < rim_d < wheel_d - 2 * wheel.LIP_H:
         raise DesignError(f"rim diameter {rim_d:g} mm cannot be printed inside a {wheel_d:g} mm tyre", "geometry")
     wall_half = body_d / 2 + 4.0
@@ -379,9 +400,18 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
     ends[caster_zone] = max(ends[caster_zone], abs(caster_y) + caster_reach)
 
     sensor_places = []
+    screwed_sensor = bool(sensors) and sensors[0].fixing == "screwed_nut"
     if sensors:
         fence = fixtures.FIT + fixtures.FENCE_T
-        depth = max(s.size[1] for s in sensors) + 2 * (fixtures.FIT + fixtures.CLIP_W)
+        behind = 0.0                              # room for the plug and the slot its wire goes up through
+        if screwed_sensor:
+            if len({item.component_id for item in sensors}) > 1:
+                raise DesignError("all line sensors must be the same part", "no_solution")
+            spec = ports.port_specs(SimpleNamespace(params=p, request=request), sensors[0].component_id)["signal"]
+            behind = spec["depth"] + 8.0
+            fence = r["min_wall"] + fixtures.FIT / 2
+        depth = max(s.size[1] for s in sensors) + (behind if screwed_sensor
+                                                   else 2 * (fixtures.FIT + fixtures.CLIP_W))
         width = max(s.size[0] for s in sensors) + 2 * fence
         if len(sensors) > 1 and pitch_sensor < width + 0.5:
             raise DesignError("line sensors overlap at this pitch", "no_solution")
@@ -392,9 +422,11 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
         ends["front"] = max(ends["front"], sensor_y + depth / 2)
         for i, sensor in enumerate(sensors):
             x = (i - (len(sensors) - 1) / 2) * pitch_sensor
-            if sensor.size[2] + fixtures.LIP_T > plate_bottom - r["min_ground_clearance"]:
+            if not screwed_sensor and sensor.size[2] + fixtures.LIP_T > plate_bottom - r["min_ground_clearance"]:
                 raise DesignError("line sensor does not fit under the plate", "no_solution")
-            sensor_places.append((sensor, x, sensor_y))
+            sensor_places.append((sensor, x, sensor_y + behind / 2))
+        if screwed_sensor:                        # the plug space under the plate is taken too
+            under.append(_rect(-span / 2, sensor_y - depth / 2, span / 2, sensor_y + depth / 2))
 
     y_front = ends["front"] + r["edge_margin"]
     y_rear = -(ends["rear"] + r["edge_margin"])
@@ -428,9 +460,9 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
                 keepout.append(_rect(x0, -body_d / 2 * 0.75, x1, body_d / 2 * 0.75))
         for dz in (-spacing / 2, spacing / 2):
             cuts.append(kernel.cylinder((side * (face_x - 1), 0, axis_z + dz), (side, 0, 0),
-                                        r["m3_clearance"] / 2, wall_t + 2))
+                                        clearance / 2, wall_t + 2))
             cuts.append(kernel.cylinder((side * wall_outer, 0, axis_z + dz), (-side, 0, 0),
-                                        r["m3_counterbore"] / 2, r["m3_head_height"]))
+                                        counterbore / 2, head_h))
         cuts.append(kernel.cylinder((side * (face_x - 1), 0, axis_z), (side, 0, 0),
                                     boss_d / 2 + r["boss_clearance"], wall_t + 2))
 
@@ -487,8 +519,44 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
                              x + item.span(0) / 2, y + item.span(1) / 2))
     reach_c = caster_d / 2 + 4.0
     keepout.append(_rect(-reach_c, caster_y - reach_c, reach_c, caster_y + reach_c))
-    fixings.append(fixtures.caster_socket(0.0, caster_y, caster_d, caster_h, plate_bottom, r, 2))
+    if threaded:
+        fixings.append(fixtures.threaded_socket(0.0, caster_y, thread_d, thread_l, caster_h, plate, r))
+    else:
+        fixings.append(fixtures.caster_socket(0.0, caster_y, caster_d, caster_h, plate_bottom, r, 2))
     sensor_drop = 0.0
+    sensor_face = None
+    if screwed_sensor:
+        sid = sensor_places[0][0].component_id
+        wanted = request.get("sensor_ground_height_mm")
+        if wanted is None:
+            found = p.value(sid, "sensing_height")
+            wanted = found.value if found else None
+        if wanted is None:
+            raise DesignError("line sensor height is unknown", "missing_input", [f"{sid}.sensing_height"])
+        sensor_face = float(wanted)
+        tall, board_t = sensor_places[0][0].size[2], p.get(sid, "board_thickness")
+        near, far_ = p.get(sid, "sensing_distance_min") if "sensing_distance_min" in p.component(sid).params else 1.0, \
+            p.get(sid, "sensing_distance_max") if "sensing_distance_max" in p.component(sid).params else 40.0
+        if not max(near, 2.0) <= sensor_face <= far_:
+            raise DesignError(f"sensor height {sensor_face:g} mm is outside the usable range", "no_solution")
+        if plate_bottom - sensor_face - tall < fixtures.SHIMS * fixtures.SHIM_T + r["min_wall"]:
+            raise DesignError(f"sensor height {sensor_face:g} mm leaves no room for its spacer", "no_solution")
+        pin = p.get(sid, "pin_length")
+        for sensor, x, y in sensor_places:
+            label = sensor.key.replace(":", "_").replace(".", "_")
+            front = y + sensor.size[1] / 2
+            hole_y = front - p.get(sid, "hole_from_front")
+            fixing = fixtures.board_screw_mount(label, x, hole_y, front, sensor.size[0] / 2, sensor_face,
+                                                board_t, tall, plate, r)
+            spec = ports.port_specs(SimpleNamespace(params=p, request=request), sid)["signal"]
+            back = front - sensor.size[1]
+            slot_y = back - spec["depth"] - 4.0
+            fixing.cut.append(kernel.box(x - 6.0, slot_y - 5.0, plate_bottom - 1, x + 6.0, slot_y + 5.0, plate_top + 1))
+            keepout.append(_rect(x - 6.0, slot_y - 5.0, x + 6.0, slot_y + 5.0))
+            fixings.append(fixing)
+        sensor_places_done, sensor_places = sensor_places, []
+    else:
+        sensor_places_done = []
     if sensor_places:
         wanted = request.get("sensor_ground_height_mm")
         if wanted is not None:
@@ -684,14 +752,15 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
         for name, part in fixing.parts.items():
             design.printed[name] = part
             lower = kernel.bbox(part)[0][2] < plate_bottom - 0.5
-            design.part_info[name] = {"stage": 2.5, "removal": ((0, 0, -40),) if lower else ((0, 0, 60),)}
+            design.part_info[name] = fixing.info.get(name) or \
+                {"stage": 2.5, "removal": ((0, 0, -40),) if lower else ((0, 0, 60),)}
 
     # motor screws and controller board screws
     for name, side in SIDES:
         for i, dz in enumerate((-spacing / 2, spacing / 2)):
-            seat_x = side * (wall_outer - r["m3_head_height"])
+            seat_x = side * (wall_outer - head_h)
             design.fasteners.append(Fastener(f"motor_{name}:screw_{i + 1}", (seat_x, 0.0, axis_z + dz),
-                                             (-side, 0.0, 0.0), 6, 1.2, into="component"))
+                                             (-side, 0.0, 0.0), 6, 1.2, into="component", thread=thread))
     if controller_item.fixing == "screwed":
         cz = board_surface + controller_item.lift + p.value(controller, "board_thickness").value
         for i, (x, y) in enumerate(standoffs):
@@ -716,8 +785,17 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
         add_instance(f"tire:{name}", tire, "tire", ring,
                      {"centre": [side * track / 2, 0.0, axis_z], "side": side},
                      stage=6, removal=(), fixing="tyre")
-        solid, set_screw = wheel.wheel(side, tire_inner, wheel_w, rim_d, axis_z, shaft_d, flat_t,
-                                       face_x + shaft_l, r, f"wheel_{name}")
+        if bought:
+            solid, set_screw, axle = wheel.hex_adapter(side, wall_outer, tire_inner, seat_depth, hex_depth,
+                                                       hex_flats, hub_t, axis_z, shaft_d, flat_t,
+                                                       face_x + shaft_l, r, f"wheel_{name}")
+            design.fasteners.append(axle)
+            design.instances[-1].shape = wheel.bought_wheel(side, tire_inner, wheel_w, wheel_d, rim_d,
+                                                            seat_depth, hex_depth, hex_flats, hub_t, axis_z)
+            design.instances[-1].removal = ((side * 40.0, 0, 0),)
+        else:
+            solid, set_screw = wheel.wheel(side, tire_inner, wheel_w, rim_d, axis_z, shaft_d, flat_t,
+                                           face_x + shaft_l, r, f"wheel_{name}")
         design.printed[f"wheel_{name}"] = solid
         design.part_info[f"wheel_{name}"] = {"stage": 5, "removal": ((side * 40.0, 0, 0),)}
         design.fasteners.append(set_screw)
@@ -736,9 +814,32 @@ def generate(request: dict, library: dict[str, Component], layout: dict) -> Desi
                      kernel.box(-item.size[0] / 2, -item.size[1] / 2, z,
                                 item.size[0] / 2, item.size[1] / 2, z + item.size[2]),
                      {"centre": [0.0, 0.0, z], "rotated": item.rotated}, stage=3.2, fixing=item.fixing)
-    add_instance(f"caster:{caster}:0", caster, "caster",
-                 kernel.cylinder((0, caster_y, 0), (0, 0, 1), caster_d / 2, caster_h),
+    if threaded:        # ball, hexagon and the core of the thread
+        hexed = p.get(caster, "hex_flats")
+        shape = kernel.fuse([
+            kernel.cylinder((0, caster_y, 0), (0, 0, 1), ball_d / 2, ball_out + 0.01),
+            fixtures.hexagon((0, caster_y, ball_out), "z", hexed, caster_h - ball_out),
+            kernel.cylinder((0, caster_y, caster_h - 0.01), (0, 0, 1), thread_d / 2 - 0.55, thread_l)])
+    else:
+        shape = kernel.cylinder((0, caster_y, 0), (0, 0, 1), caster_d / 2, caster_h)
+    add_instance(f"caster:{caster}:0", caster, "caster", shape,
                  {"centre": [0.0, caster_y, 0.0]}, removal=((0, 0, -40),), fixing="socket")
+    for sensor, x, y in sensor_places_done:
+        sid = sensor.component_id
+        tall, board_t, pin = sensor.size[2], p.get(sid, "board_thickness"), p.get(sid, "pin_length")
+        half, front = sensor.size[0] / 2, y + sensor.size[1] / 2
+        back = front - sensor.size[1] + pin                  # end of the board; pins reach beyond it
+        hole_y = front - p.get(sid, "hole_from_front")
+        under_side = sensor_face + tall - board_t
+        board = kernel.cut(kernel.box(x - half, back, under_side, x + half, front, sensor_face + tall),
+                           [kernel.cylinder((x, hole_y, under_side - 1), (0, 0, 1),
+                                            p.get(sid, "hole_diameter") / 2, board_t + 2)])
+        shape = kernel.fuse([board,
+                             kernel.box(x - 2.5, front - 3.5, sensor_face, x + 2.5, front - 0.5, under_side + 0.01),
+                             kernel.box(x - 3.9, back + 0.5, sensor_face + 0.1, x + 3.9, back + 3.0, under_side + 0.01),
+                             kernel.box(x - 3.0, back - pin, under_side - 1.2, x + 3.0, back + 0.51, under_side - 0.6)])
+        add_instance(sensor.key, sid, "line_sensor", shape, {"centre": [x, y, sensor_face]},
+                     stage=2, removal=((0, 0, -40),), fixing="screwed_nut")
     for sensor, x, y in sensor_places:
         top = plate_bottom - sensor_drop
         z = top - sensor.size[2]
