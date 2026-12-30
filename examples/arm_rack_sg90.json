@@ -1,0 +1,9 @@
+{
+  "name": "SG90 ラック&ピニオン伸縮",
+  "kind": "arm",
+  "servo": "sg90-yffsfdc",
+  "stroke_mm": 30,
+  "load_n": 1.0,
+  "module_mm": 1.0,
+  "teeth": 24
+}
