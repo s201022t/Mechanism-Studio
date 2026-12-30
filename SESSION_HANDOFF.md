@@ -3,7 +3,7 @@
 中断や上限のあとは、この順に読めば再開できます: この文書 → [TASKS.md](TASKS.md) → [TEST_RESULTS.md](TEST_RESULTS.md) → [AGENTS.md](AGENTS.md)。
 
 ## 現在地
-不在時の指示([docs/T00_AUTONOMOUS_INSTRUCTIONS.md](docs/T00_AUTONOMOUS_INSTRUCTIONS.md))に沿った作業。実装・代表モデル生成は済み、最終の全テストと記録が残り。
+不在時の指示([docs/T00_AUTONOMOUS_INSTRUCTIONS.md](docs/T00_AUTONOMOUS_INSTRUCTIONS.md))に沿った作業。実装、代表モデル12件、全テスト(108件合格)、配布版の確認、記録まで完了。残りは TASKS.md の制限と、実測・実機が必要な項目。
 
 ## コードの地図
 | 場所 | 内容 |

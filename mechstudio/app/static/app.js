@@ -250,6 +250,7 @@ let state = null;
 let selected = null;
 let timer = null;
 let listSignature = '';
+let picked = false;               // until the user picks one, the view follows the best candidate
 
 const STATUS_TEXT = { starting: '起動中', running: '探索中', paused: '一時停止', stopped: '停止', completed: '完了', time_limit: '時間上限', stopping: '停止処理中', needs_input: '入力が必要', error: 'エラー' };
 
@@ -277,7 +278,7 @@ function renderComparison(shown) {
   $('compare-table').replaceChildren(el('table', {}, el('tr', {}, ...columns.map(([title]) => el('th', { textContent: title }))),
     ...shown.map((r, i) => {
       const row = el('tr', { className: r.key === selected ? 'selected' : '' }, ...columns.map(([, value]) => el('td', { textContent: value(r, i) })));
-      row.onclick = () => select(r.key);
+      row.onclick = () => { picked = true; select(r.key); };
       return row;
     })));
 }
@@ -294,7 +295,7 @@ function renderCandidates() {
     const button = el('button', { className: `candidate${r.key === selected ? ' selected' : ''}` },
       `案${i + 1}: ${r.metrics.size_mm.join(' × ')} mm`,
       el('small', { textContent: `${fails ? `不合格 ${fails}件` : '形状検査の不合格なし'} / 未確定 ${r.report.summary.UNKNOWN}件 / 印刷 ${r.metrics.part_count}点 ${r.metrics.printed_volume_cm3} cm³` }));
-    button.onclick = () => select(r.key);
+    button.onclick = () => { picked = true; select(r.key); };
     return button;
   }));
 }
@@ -363,7 +364,7 @@ async function poll() {
   if (restoring && state.request) restoreConditions();
   updateStatus();
   renderCandidates();
-  if (!selected && state.best) await select(state.best);
+  if (state.best && state.best !== selected && !picked) await select(state.best);
   else if (!selected) renderProblems();
   if (state.status === 'needs_input') {
     badge('入力が必要です', 'bad');
@@ -375,6 +376,7 @@ async function poll() {
 function openJob(id) {
   jobId = id;
   selected = null;
+  picked = false;
   listSignature = '';
   $('export').disabled = true;
   $('candidates').replaceChildren();
