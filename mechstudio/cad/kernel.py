@@ -163,13 +163,24 @@ def center_of_volume(shape: TopoDS_Shape) -> Vec:
     return (point.X(), point.Y(), point.Z())
 
 
+_BOXES: dict[int, tuple] = {}      # id -> (shape, box); holding the shape keeps the id its own
+
+
 def bbox(shape: TopoDS_Shape) -> tuple[Vec, Vec]:
+    # shapes are never changed in place here, so an exact box is computed once
+    known = _BOXES.get(id(shape))
+    if known is not None and known[0] is shape:
+        return known[1]
+    if len(_BOXES) > 4000:
+        _BOXES.clear()
     box_ = Bnd_Box()
     BRepBndLib.AddOptimal_s(shape, box_, False, False)
     if box_.IsVoid():
         raise CadError("shape has no extent")
     lo, hi = box_.CornerMin(), box_.CornerMax()
-    return (lo.X(), lo.Y(), lo.Z()), (hi.X(), hi.Y(), hi.Z())
+    result = (lo.X(), lo.Y(), lo.Z()), (hi.X(), hi.Y(), hi.Z())
+    _BOXES[id(shape)] = (shape, result)
+    return result
 
 
 def size(shape: TopoDS_Shape) -> Vec:
