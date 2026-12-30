@@ -45,17 +45,15 @@ def mesh(directory: Path, key: str) -> None:
 
 
 def export(directory: Path, key: str) -> None:
-    printed, _, design, result, _ = build(directory, key)
+    state = _state(directory)
+    request = state["request"]
+    result = next(r for r in state["results"] if r["key"] == key)
+    library = load_library()
     out = directory / f"export-{key}"
-    if design is not None:
-        search.export(design, result, out)
+    if request.get("kind") == "arm":
+        search.export_mechanism(arm.generate(request, library), request, result, out)
         return
-    out.mkdir(parents=True, exist_ok=True)
-    for name, shape in printed.items():
-        kernel.write_step(shape, out / f"{name}.step")
-        kernel.write_stl(shape, out / f"{name}.stl")
-    (out / "report.json").write_text(json.dumps({"request": _state(directory)["request"], "result": result},
-                                                ensure_ascii=False, indent=1), encoding="utf-8")
+    search.export(base.generate(request, library, result["layout"]), result, out)
 
 
 def main(argv: list[str]) -> int:

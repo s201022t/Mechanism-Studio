@@ -96,3 +96,15 @@ def test_server_rejects_foreign_origin_traversal_and_form_posts(base_url):
     assert status_of(base_url + "/..%2f..%2fserver.py") == 404
     assert status_of(base_url + "/../server.py") == 404
     assert status_of(base_url + "/api/jobs/../../x") == 404
+
+
+def test_exporting_an_arm_writes_the_same_set_as_a_base(tmp_path):
+    from mechstudio.jobs import worker
+
+    request = json.loads((ROOT / "examples" / "arm_gripper_sg90.json").read_text(encoding="utf-8"))
+    state = runner.run_job(request, tmp_path)
+    worker.export(tmp_path, state["best"])
+    out = tmp_path / f"export-{state['best']}"
+    for name in ("bom.csv", "report.json", "plate.3mf", "assembly.md", "export_check.json"):
+        assert (out / name).stat().st_size > 0, name
+    assert json.loads((out / "export_check.json").read_text(encoding="utf-8"))["passed"]
