@@ -1,0 +1,24 @@
+{
+  "id": "wro-2026-robomission",
+  "name": "WRO 2026 RoboMission",
+  "year": 2026,
+  "document": "WRO 2026 RoboMission General Rules, version January 15th 2026",
+  "url": "https://wro-association.org/wp-content/uploads/WRO-2026-RoboMission-General-Rules.pdf",
+  "sha256": "90a28d8bf77f628227e5f544ec57b5230d620f3ae581f092bed1fda23de9e795",
+  "checked": "2026-12-31",
+  "start_size_mm": [250, 250, 250],
+  "start_size_rule": "5.1: maximum dimensions before the robot starts a run, cables included; not restricted after the start",
+  "max_weight_g": 1500,
+  "max_weight_rule": "5.2.1",
+  "motor_rule": "5.2.8",
+  "age_groups": {
+    "elementary": {"name": "Elementary (8-12歳)", "max_motors": 4},
+    "junior": {"name": "Junior (11-15歳)", "max_motors": 5},
+    "senior": {"name": "Senior (14-19歳)", "max_motors": 6}
+  },
+  "notes": [
+    "5.2.19: 3D printed parts are allowed (no printing during the competition).",
+    "Battery and voltage limits (5.2.2-5.2.4 and later Q&A) are electrical and are not checked.",
+    "Rules of other years are not assumed: add a new profile from the official document."
+  ]
+}

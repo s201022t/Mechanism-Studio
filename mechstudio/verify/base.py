@@ -12,7 +12,7 @@ from dataclasses import replace
 from ..cad import features, kernel
 from ..core.verification import Report, Status
 from ..design.base import Design
-from . import assembly, wiring
+from . import assembly, competition, wiring
 
 VOLUME_EPS = 0.01   # mm^3; below this two bodies are treated as merely touching
 
@@ -142,7 +142,8 @@ def verify(design: Design) -> Report:
     p, r, request = design.params, design.params.rules, design.request
     roles: dict[str, list[str]] = {}
     for entry in request["components"]:
-        roles.setdefault(entry["id"], []).extend([entry["id"]] * entry.get("count", 1))
+        if entry.get("count", 1):
+            roles.setdefault(entry["id"], []).extend([entry["id"]] * entry.get("count", 1))
 
     printed = design.printed
     holes = {name: features.holes(shape) for name, shape in printed.items()}
@@ -234,6 +235,7 @@ def verify(design: Design) -> Report:
     tire_id = design.instance("tire")[0].component_id
     rotating = [(i.key, i.shape) for i in design.instance("tire")]
     rotating += [(n, s) for n, s in printed.items() if n.startswith("wheel_") and not n.startswith("wheel_cover")]
+    rotating += [(i.key, i.shape) for i in design.instance("coupler")]
     nearest = math.inf
     for _, moving in rotating:
         nearest = everything.nearest(moving, lambda name, stage: not (
@@ -251,7 +253,8 @@ def verify(design: Design) -> Report:
                measured=track_measured, required=request["track_mm"], critical=False)
 
     shaft_reach = max(kernel.bbox(i.shape)[1][0] for i in design.instance("motor"))
-    bore_start = kernel.bbox(printed["wheel_right"])[0][0]
+    hub = printed.get("wheel_right") or next(i.shape for i in design.instance("coupler") if i.key == "wheel_right")
+    bore_start = kernel.bbox(hub)[0][0]
     engagement = round(shaft_reach - bore_start, 3)
     report.add("shaft_engagement", "軸がホイールのハブに入る長さ", engagement >= r["min_shaft_engagement"] - 1e-6,
                measured=engagement, required=r["min_shaft_engagement"],
@@ -291,26 +294,29 @@ def verify(design: Design) -> Report:
     # ground, contact, support
     lows = {n: kernel.bbox(s)[0][2] for n, s in printed.items()     # the wheels touch the ground by design
             if not (n.startswith("wheel_") and not n.startswith("wheel_cover"))}
-    lows.update({i.key: kernel.bbox(i.shape)[0][2] for i in design.instances if i.role not in ("tire", "caster")})
+    lows.update({i.key: kernel.bbox(i.shape)[0][2] for i in design.instances
+                 if i.role not in ("tire", "caster", "coupler")})
     lowest = min(lows.values())
     report.add("ground_clearance", "地上高", lowest >= r["min_ground_clearance"] - 1e-6,
                measured=round(lowest, 3), required=r["min_ground_clearance"],
                inputs=p.evidence(f"{tire_id}.outer_diameter", f"{motor}.body_diameter"))
     contact = {i.key: round(kernel.bbox(i.shape)[0][2], 3) for i in design.instances if i.role in ("tire", "caster")}
     caster_id = design.instance("caster")[0].component_id
-    report.add("ground_contact", "左右タイヤとキャスターが接地", all(abs(v) < 0.01 for v in contact.values()),
+    report.add("ground_contact", "左右タイヤと全キャスターが接地", all(abs(v) < 0.01 for v in contact.values()),
                measured=contact, inputs=p.evidence(f"{caster_id}.height", f"{tire_id}.outer_diameter"))
 
     weighted = [(kernel.volume(i.shape), kernel.center_of_volume(i.shape)) for i in design.instances if i.role != "tire"]
     weighted += [(kernel.volume(s), kernel.center_of_volume(s)) for n, s in printed.items() if n.startswith("arm_")]
     total = sum(w for w, _ in weighted)
     cy = sum(w * c[1] for w, c in weighted) / total
-    caster_y = design.instance("caster")[0].pose["centre"][1]
+    caster_y = design.instance("caster")[0].pose["centre"][1]      # two casters sit side by side
     inside = min(0.0, caster_y) <= cy <= max(0.0, caster_y)
     report.add("support_balance", "重心が車輪とキャスターの支持範囲内(体積重心による目安)",
                Status.UNKNOWN if inside else Status.FAIL,
                f"体積重心 y={cy:.1f} mm(質量が未登録なので重心は未確定)", measured=round(cy, 2),
                required=sorted([0.0, caster_y]))
+
+    _check_breadboard(design, report)
 
     if any(i.role == "line_sensor" for i in design.instances):
         sid = design.instance("line_sensor")[0].component_id
@@ -351,6 +357,7 @@ def verify(design: Design) -> Report:
         report.add("symmetry", "印刷部品の左右対称", result, f"一致率 {ratio:.4f}", measured=round(ratio, 4),
                    critical=strict)
 
+    competition.check(design, report)
     report.add("strength", "強度・剛性", Status.UNKNOWN, "構造解析も実機荷重試験も未実施")
     report.add("print_fit", "実機印刷での穴・すきまの適合", Status.UNKNOWN, "試し刷りと実測が必要")
     return report
@@ -359,11 +366,36 @@ def verify(design: Design) -> Report:
 def _intended_overlap(a: str, b: str, roles: dict) -> bool:
     """Overlaps that are part of the design and are checked elsewhere."""
     for first, second in ((a, b), (b, a)):
-        if roles.get(first) == "motor" and (roles.get(second) == "tire" or second.startswith("motor_")):
+        if roles.get(first) == "motor" and (roles.get(second) in ("tire", "coupler") or second.startswith("motor_")):
             return True            # shaft inside the wheel; screw threaded into the motor
         if first.startswith("controller:screw") and roles.get(second) == "controller":
             return True            # the screw passes through the board's hole
+        if roles.get(first) == "coupler" and second.startswith(first + ":"):
+            return True            # its own screws thread into the bought part
     return False
+
+
+def _check_breadboard(design: Design, report: Report) -> None:
+    """Parts plugged into the breadboard stay inside it; their pins are not checked."""
+    info = design.facts.get("breadboard") or {}
+    if not info.get("mounted") and not info.get("not_mounted"):
+        return
+    by_key = {i.key: i for i in design.instances}
+    outside = []
+    for key in info.get("mounted", []):
+        child = by_key[key]
+        lo, hi = kernel.bbox(child.shape)
+        base_lo, base_hi = kernel.bbox(by_key[child.pose["on"]].shape)
+        if lo[0] < base_lo[0] - 1e-6 or hi[0] > base_hi[0] + 1e-6 or lo[1] < base_lo[1] - 1e-6 \
+                or hi[1] > base_hi[1] + 1e-6 or lo[2] < base_hi[2] - 1e-6:
+            outside.append(key)
+    left = info.get("not_mounted", [])
+    report.add("breadboard_mount", "ブレッドボードに載る基板が外形内に重ならず載る", not outside,
+               (f"はみ出し: {outside}。" if outside else "")
+               + (f"載らないため別固定: {', '.join(left)}" if left else ""), measured=len(info.get("mounted", [])))
+    if info.get("mounted"):
+        report.add("header_fit", "基板のピンヘッダがブレッドボードの穴に合う", Status.UNKNOWN,
+                   "ヘッダの位置・列数・高さが未登録(実物で確認が必要): " + ", ".join(info["mounted"]))
 
 
 def _weakest(p, component_id: str) -> str:

@@ -309,6 +309,20 @@ def mesh(shape: TopoDS_Shape, tolerance: float = 0.15) -> dict:
     return {"positions": positions, "indices": indices}
 
 
+def prism_xy(points: list[tuple[float, float]], z0: float, z1: float) -> TopoDS_Shape:
+    """Extrude a closed polygon given in the XY plane from z0 to z1."""
+    if len(points) < 3 or z1 <= z0:
+        raise CadError("degenerate prism")
+    polygon = BRepBuilderAPI_MakePolygon()
+    for x, y in points:
+        polygon.Add(gp_Pnt(x, y, z0))
+    polygon.Close()
+    face = BRepBuilderAPI_MakeFace(polygon.Wire(), True)
+    if not face.IsDone():
+        raise CadError("profile is not a planar face")
+    return BRepPrimAPI_MakePrism(face.Face(), gp_Vec(0, 0, z1 - z0)).Shape()
+
+
 def prism_xz(points: list[tuple[float, float]], y0: float, y1: float) -> TopoDS_Shape:
     """Extrude a closed polygon given in the XZ plane from y0 to y1."""
     if len(points) < 3 or y1 <= y0:

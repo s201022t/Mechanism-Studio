@@ -16,9 +16,12 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from ..design import base
+from ..design.params import DesignError
 from ..jobs import improve
 from ..library import store
 from ..library.store import LibraryError, load_library
+from ..verify import competition
 
 ROOT = Path(__file__).resolve().parents[2]
 STATIC = Path(__file__).parent / "static"
@@ -84,6 +87,19 @@ def improve_state() -> dict:
     return state
 
 
+def _invalid(request: dict) -> str | None:
+    """Input that can be rejected at once, before a search is started."""
+    try:
+        competition.selected(request)
+        if request.get("kind") == "base":
+            base.selection(request, base.make_params(request, load_library()))
+    except DesignError as error:
+        return str(error)
+    except (TypeError, AttributeError, KeyError, ValueError):
+        return "条件の形式が正しくありません"
+    return None
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "MechanismStudio"
 
@@ -124,6 +140,8 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["api", "examples"]:
             return self._json({p.stem: json.loads(p.read_text(encoding="utf-8"))
                                for p in sorted((ROOT / "examples").glob("*.json"))})
+        if parts == ["api", "competitions"]:
+            return self._json(competition.profiles())
         if parts == ["api", "jobs"]:
             jobs = []
             for directory in sorted(JOBS.glob("*"), reverse=True)[:20]:
@@ -176,6 +194,9 @@ class Handler(BaseHTTPRequestHandler):
             limit = body.get("time_limit", 900)
             if not isinstance(request, dict) or not isinstance(limit, (int, float)) or not 1 <= limit <= 86400:
                 return self._json({"error": "request and time_limit are required"}, HTTPStatus.BAD_REQUEST)
+            problem = _invalid(request)
+            if problem:
+                return self._json({"error": problem}, HTTPStatus.BAD_REQUEST)
             job_id = time.strftime("%Y%m%d-%H%M%S-") + f"{time.time_ns() // 1_000_000 % 1000:03d}"
             if request.get("kind") == "base" and body.get("use_adopted", True):
                 adopted = improve.adopted_rules()          # recorded in the job, so it can be reproduced

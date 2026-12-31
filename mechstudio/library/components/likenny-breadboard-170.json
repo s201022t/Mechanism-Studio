@@ -34,6 +34,20 @@
       "confidence": "unknown",
       "source": "",
       "note": ""
+    },
+    "hole_pitch": {
+      "value": 2.54,
+      "unit": "mm",
+      "confidence": "planning",
+      "source": "standard 170 tie-point layout (17 columns, 2 x 5 rows, 2.54 mm); not measured on the owner's part",
+      "note": ""
+    },
+    "columns": {
+      "value": 17,
+      "unit": "count",
+      "confidence": "planning",
+      "source": "standard 170 tie-point layout (17 columns, 2 x 5 rows, 2.54 mm); not measured on the owner's part",
+      "note": ""
     }
   },
   "notes": [

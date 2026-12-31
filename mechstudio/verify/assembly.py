@@ -85,16 +85,19 @@ def bodies_of(design) -> tuple[Bodies, dict]:
         screws[screw.name] = shape
         everything.add(screw.name, shape, screw.stage)
     for name, (shape, _) in design.purchased.items():
-        everything.add(name, shape, 2.5)
+        everything.add(name, shape, getattr(design, "purchased_stage", {}).get(name, 2.5))
     return everything, screws
 
 
 def check_retention(design, report: Report, everything: Bodies) -> None:
-    loose, adhesive, friction = [], [], []
+    loose, adhesive, friction, plugged = [], [], [], []
     tested = 0
     for inst in design.instances:
-        if inst.role in ("tire", "motor") or (inst.fixing == "screwed" and inst.role == "controller"):
-            continue          # screwed parts are covered by the hole and screw checks
+        if inst.role in ("tire", "motor", "coupler") or (inst.fixing == "screwed" and inst.role == "controller"):
+            continue          # screwed parts are covered by the hole, screw and wheel checks
+        if inst.fixing == "plugged":
+            plugged.append(inst.key)
+            continue
         tested += 1
         free = []
         for label, d in DIRECTIONS.items():
@@ -125,6 +128,9 @@ def check_retention(design, report: Report, everything: Bodies) -> None:
     if adhesive:
         report.add("retention_adhesive", "両面テープに頼る固定(上方向)", Status.UNKNOWN,
                    "走行振動に耐えるかは未評価: " + ", ".join(adhesive))
+    if plugged:
+        report.add("retention_plugged", "ブレッドボードへの差し込みに頼る固定", Status.UNKNOWN,
+                   "走行振動で抜けないかは未評価: " + ", ".join(plugged))
     if friction:
         report.add("retention_friction", "止めネジの摩擦に頼る固定(抜け方向)", Status.UNKNOWN,
                    "保持力は未評価: " + ", ".join(friction))
@@ -220,7 +226,7 @@ def check_tool_access(design, report: Report, everything: Bodies) -> None:
                 tool = kernel.cylinder(start, (0, 0, 1), r["hex_key_diameter"] / 2, r["tool_length"])
                 tool = kernel.rotate(tool, (0, 0, axis_z), (1, 0, 0), angle)
                 wheel_name = screw.name.split(":")[0]
-                own = kernel.rotate(design.printed[wheel_name], (0, 0, axis_z), (1, 0, 0), angle)
+                own = kernel.rotate(_hub(design, wheel_name), (0, 0, axis_z), (1, 0, 0), angle)
                 if not everything.hit(tool, 0.01, lambda n, s, k=keep, w=wheel_name: k(n, s) and n != w) \
                         and kernel.interference_volume(tool, own) <= 0.01:
                     clear = True
@@ -265,12 +271,17 @@ def check_insertion(design, report: Report, everything: Bodies) -> None:
                "; ".join(stuck[:6]), measured=len(moving))
 
 
+def _hub(design, name: str):
+    """The printed wheel, or the bought coupler that carries a bought wheel."""
+    return design.printed.get(name) or next((i.shape for i in design.instances if i.key == name), None)
+
+
 def check_wheel_keying(design, report: Report, inputs) -> None:
     axis_z = design.facts["axis_z"]
     free = []
     motors = {i.key.split(":")[1]: i for i in design.instance("motor")}
     for side, motor in motors.items():
-        wheel = design.printed.get(f"wheel_{side}")
+        wheel = _hub(design, f"wheel_{side}")
         if wheel is None:
             free.append(f"{side}: ホイールがない")
             continue

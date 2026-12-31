@@ -207,10 +207,11 @@ def hexagon(centre, axis: str, flats: float, length: float):
 def threaded_socket(cx, cy, thread, length, height, plate, rules) -> Fixing:
     """A boss under the plate with a blind pilot that a screw-in caster threads into."""
     z0, z1 = plate
-    boss = kernel.cylinder((cx, cy, height), (0, 0, 1), thread / 2 + 4.0, z0 - height + 0.01)
-    depth = min(length, z1 - height) + 0.01
-    return Fixing(add=[boss], cut=[kernel.cylinder((cx, cy, height - 0.01), (0, 0, 1),
-                                                   thread / 2 - 0.5, depth)])
+    add = [kernel.cylinder((cx, cy, height), (0, 0, 1), thread / 2 + 4.0, z0 - height + 0.01)]
+    if height + length > z1:             # a collar above the plate covers the end of the thread
+        add.append(kernel.cylinder((cx, cy, z1 - 0.01), (0, 0, 1), thread / 2 + 2.0, height + length - z1 + 0.5))
+    return Fixing(add=add, cut=[kernel.cylinder((cx, cy, height - 0.01), (0, 0, 1),
+                                                thread / 2 - 0.5, length + 0.01)])
 
 
 def board_screw_mount(name, cx, hole_y, front_y, half_x, face, board_t, height, plate, rules) -> Fixing:

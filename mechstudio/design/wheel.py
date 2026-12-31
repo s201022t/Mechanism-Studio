@@ -66,12 +66,12 @@ HEX_FIT = 0.2
 RIM_WALL = 2.0
 
 
-def hex_adapter(side: float, wall_x: float, inner_x: float, seat_depth: float, hex_depth: float,
+def coupler(side: float, wall_x: float, inner_x: float, seat_depth: float, hex_depth: float,
                 hex_flats: float, hub_t: float, axis_z: float, shaft_d: float, flat_t: float,
                 shaft_tip_x: float, rules: dict, name: str):
-    """Printed coupling from a D shaft to a bought wheel with a hex socket.
+    """Envelope of the bought coupler from a D shaft to a wheel with a hex socket.
 
-    Returns (solid, set screw, axle screw). x values are for the right hand side.
+    Nothing is printed for it. Returns (solid, set screw, axle screw). x values are for the right hand side.
     """
     start = wall_x + rules["tire_clearance"]
     seat_x = inner_x + seat_depth
@@ -93,10 +93,11 @@ def hex_adapter(side: float, wall_x: float, inner_x: float, seat_depth: float, h
             kernel.cylinder((a, 0, axis_z), (1, 0, 0), rules["m3_pilot"] / 2, b - a)]
     solid = kernel.cut(kernel.fuse([flange, nose]), cuts)
     tip = axis_z - shaft_d / 2 + flat_t
-    grub = Fastener(f"{name}:set_screw", (screw_x, 0.0, tip + 5.0), (0.0, 0.0, -1.0), 5.0, 5, grub=True)
+    grub = Fastener(f"{name}:set_screw", (screw_x, 0.0, tip + 5.0), (0.0, 0.0, -1.0), 5.0, 5, grub=True,
+                    into="component")
     head_x = seat_x + hub_t
     axle = Fastener(f"{name}:axle_screw", (side * head_x, 0.0, axis_z), (-side, 0.0, 0.0), 10.0, 6.5,
-                    on_part=True)
+                    on_part=True, into="component")
     return solid, grub, axle
 
 

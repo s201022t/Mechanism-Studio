@@ -100,6 +100,23 @@ def _evaluate(request: dict, library: dict, layout: dict, directory: Path) -> di
     return result
 
 
+def no_solution(results) -> str:
+    """Why nothing can be offered, and what could be changed."""
+    reasons: dict[str, int] = {}
+    for result in results:
+        if result.get("status") == "ok":
+            for check in result["report"]["checks"]:
+                if check["geometric"] == "FAIL":
+                    reasons[check["title"]] = reasons.get(check["title"], 0) + 1
+        elif result.get("message"):
+            reasons[result["message"]] = reasons.get(result["message"], 0) + 1
+    if not reasons:
+        return ""
+    top = sorted(reasons.items(), key=lambda item: -item[1])[:3]
+    return ("条件を満たす案がありません。多かった理由: " + " / ".join(f"{text}({count}案)" for text, count in top)
+            + "。部品の個数、トレッド、アームの条件を変えてください。")
+
+
 def run_arm_job(request: dict, directory: Path, library: dict) -> dict:
     """The arm stage has one arrangement today, so the job is a single evaluation."""
     state = {"request": request, "status": "running", "total": 1, "done": 0, "results": [],
@@ -120,8 +137,11 @@ def run_arm_job(request: dict, directory: Path, library: dict) -> dict:
         result = {"key": key, "layout": {}, "status": "ok", "report": report, "facts": stage["facts"],
                   "metrics": {"size_mm": [round(v, 1) for v in size], "part_count": len(stage["printed"]),
                               "printed_volume_cm3": round(volume / 1000, 1)}}
-        state.update(status="completed", results=[result], done=1, best=key, message="生成しました")
-        search.export_mechanism(stage, request, result, directory / "best")
+        clean = report["geometric_fail_count"] == 0
+        state.update(status="completed", results=[result], done=1, best=key if clean else None,
+                     message="生成しました" if clean else no_solution([result]))
+        if clean:
+            search.export_mechanism(stage, request, result, directory / "best")
         color = library[request["servo"]].color
         display.write_mesh(directory / f"mesh-{key}.json", stage["printed"],
                            {n: (s, color, n) for n, s in stage["components"].items()}, animation.of(stage), {})
@@ -129,7 +149,7 @@ def run_arm_job(request: dict, directory: Path, library: dict) -> dict:
     return state
 
 
-def run_job(request: dict, directory: Path, *, time_limit: float = 600, max_candidates: int = 48,
+def run_job(request: dict, directory: Path, *, time_limit: float = 600, max_candidates: int = 160,
             library: dict | None = None, workers: int | None = None, log=lambda message: None,
             cache: Path | None = None) -> dict:
     directory = Path(directory)
@@ -145,15 +165,16 @@ def run_job(request: dict, directory: Path, *, time_limit: float = 600, max_cand
             results = {r["key"]: r for r in previous.get("results", [])}
     (directory / "control").unlink(missing_ok=True)
 
-    layouts = base.layouts()[:max_candidates]
+    layouts = base.layouts(request)[:max_candidates]
     started = time.monotonic()
     state = {"request": request, "status": "running", "total": len(layouts), "done": 0,
              "results": [], "best": None, "message": "", "pid": os.getpid()}
 
     def snapshot(status: str, message: str) -> None:
         ordered = [results[k] for k in (search.candidate_key(request, l) for l in layouts) if k in results]
-        usable = sorted((r for r in ordered if r.get("status") == "ok" and not r.get("duplicate_of")),
-                        key=rank)
+        # a candidate with a failed check is kept in the record but never offered
+        usable = sorted((r for r in ordered if r.get("status") == "ok" and not r.get("duplicate_of")
+                         and r["report"]["geometric_fail_count"] == 0), key=rank)
         state.update(status=status, message=message, results=ordered, done=len(ordered),
                      best=usable[0]["key"] if usable else None,
                      elapsed_s=round(time.monotonic() - started, 1))
@@ -279,11 +300,9 @@ def run_job(request: dict, directory: Path, *, time_limit: float = 600, max_cand
     if best:
         design = base.generate(request, library, best["layout"])
         search.export(design, best, directory / "best")
-        clean = best["report"]["geometric_fail_count"] == 0
-        summary = ("最良候補を出力しました。" + ("形状検査の不合格なし。" if clean else "形状検査に不合格があります。")
+        summary = ("最良候補を出力しました。形状検査の不合格なし。"
                    + ("" if best["report"]["approved_for_manufacturing"] else "未検証項目があるため製造承認はできません。"))
         snapshot(status, (message + " " + summary).strip())
-    elif not message:
-        reasons = sorted({r.get("message", "") for r in results.values()})
-        snapshot(status, "解がありません: " + " / ".join(reasons[:3]))
+    else:
+        snapshot(status, (message + " " + no_solution(results.values())).strip())
     return state

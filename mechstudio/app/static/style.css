@@ -15,7 +15,10 @@ aside{background:var(--panel);overflow:auto;padding:8px 10px}
 #tree{border-right:1px solid var(--line)}#results{border-left:1px solid var(--line)}
 h2{font-size:12px;margin:10px 0 4px;color:var(--muted)}
 .row{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:3px 0}
-.row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row span{min-width:0;overflow-wrap:anywhere}
+.row select{max-width:150px}
+#overrides h3{font-size:12px;margin:8px 0 2px}
+.note{color:var(--muted);margin:4px 0}
 #view{position:relative;min-width:0;min-height:0}
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #cube{position:absolute;top:8px;right:8px;display:flex;gap:2px}
@@ -48,7 +51,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #viewtools input[type=range]{width:120px;padding:0}
 #viewtools button[aria-pressed=true]{background:var(--accent);color:#fff}
 #readout{background:#fff;border-radius:4px;padding:2px 6px}#readout:empty{display:none}
-button.link{border:0;background:none;padding:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+button.link{border:0;background:none;padding:0;text-align:left;overflow-wrap:anywhere;min-width:0}
 .group{margin:6px 0}.group>summary{cursor:pointer;color:var(--muted)}
 #compare-table table{width:100%;border-collapse:collapse;font-size:11px}
 #compare-table td,#compare-table th{border-bottom:1px solid var(--line);padding:2px;text-align:right}

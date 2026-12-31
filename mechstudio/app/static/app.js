@@ -3,6 +3,7 @@ import { OrbitControls } from './vendor/OrbitControls.js';
 import { initLibrary } from './library.js';
 import { initImprove } from './improve.js';
 import { initTools } from './tools.js';
+import { PARAM_LABELS, describe } from './labels.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -135,6 +136,7 @@ tools = initTools({ THREE, renderer, scene, camera, controls, model, canvas, ren
 // ---- project form ---------------------------------------------------------
 let library = {};
 let request = null;
+let competitions = {};
 
 const CONDITIONS = {
   track_mm: 'トレッド mm', line_sensor_pitch_mm: 'センサ間隔 mm', wheel_cover: 'タイヤカバー',
@@ -151,6 +153,7 @@ function renderForm() {
   $('parts').replaceChildren(...(request.components || [{ id: request.servo, count: 1, fixed: true }]).map((entry) => {
     const name = library[entry.id]?.name ?? entry.id;
     const input = numberInput(entry.count, (v) => { entry.count = v; }, 1);
+    input.title = '0にすると、その部品は設計に含めません';
     input.disabled = !!entry.fixed;
     const row = el('label', { className: 'row', title: name }, el('span', { textContent: name }), input);
     if (entry.added) {
@@ -171,6 +174,14 @@ function renderForm() {
     return el('label', { className: 'row' }, el('span', { textContent: label }), input);
   });
   if (request.kind === 'base') {
+    const rule = el('select', {}, el('option', { value: '', textContent: '指定なし' }),
+      ...Object.values(competitions).flatMap((c) => Object.entries(c.age_groups).map(([key, group]) => el('option', { value: `${c.id}/${key}`, textContent: `${c.name} ${group.name}` }))));
+    rule.value = request.competition ?? '';
+    rule.onchange = () => { if (rule.value) request.competition = rule.value; else delete request.competition; };
+    rows.push(el('label', { className: 'row', title: '開始時 250×250×250mm などの公式規定を検査します' }, el('span', { textContent: '大会規定' }), rule));
+    const plug = el('input', { type: 'checkbox', checked: request.breadboard_mount !== false });
+    plug.onchange = () => { if (plug.checked) delete request.breadboard_mount; else request.breadboard_mount = false; };
+    rows.push(el('label', { className: 'row' }, el('span', { textContent: '小基板をブレッドボードに載せる' }), plug));
     const priority = el('select', {}, ...[['size', '小型(短さ)優先'], ['parts', '部品数の少なさ優先']].map(([v, t]) => el('option', { value: v, textContent: t })));
     priority.value = request.priority ?? 'size';
     priority.onchange = () => { request.priority = priority.value; };
@@ -205,8 +216,16 @@ function renderForm() {
     rows.push(el('label', { className: 'row' }, el('span', { textContent: 'アーム' }), kind));
     const travel = arm.mechanism === 'lift' ? 'lift_mm' : 'stroke_mm';
     for (const key of [travel, 'load_n']) {
-      rows.push(el('label', { className: 'row' }, el('span', { textContent: CONDITIONS[key] }),
-        numberInput(arm[key], (v) => { arm[key] = v; })));
+      const input = numberInput(arm[key], (v) => { if (v === undefined) delete arm[key]; else arm[key] = v; });
+      if (key === 'stroke_mm' && arm.mechanism === 'gripper') input.placeholder = '対象物から自動';
+      rows.push(el('label', { className: 'row' }, el('span', { textContent: CONDITIONS[key] }), input));
+    }
+    for (const [key, label] of [['width_mm', '対象物の幅 mm'], ['depth_mm', '対象物の奥行 mm'], ['height_mm', '対象物の高さ mm'], ['mass_g', '対象物の質量 g']]) {
+      rows.push(el('label', { className: 'row' }, el('span', { textContent: label }), numberInput(arm.object?.[key], (v) => {
+        arm.object ??= {};
+        if (v === undefined) delete arm.object[key]; else arm.object[key] = v;
+        if (!Object.keys(arm.object).length) delete arm.object;
+      })));
     }
   }
   $('conditions').replaceChildren(...rows);
@@ -235,9 +254,16 @@ function renderOverrides(missing = []) {
       };
       input.onchange = store;
       measured.onchange = store;
-      const label = el('span', { textContent: `${library[id].name.slice(0, 10)} ${name}`, title: `${key}(現在の根拠: ${value.confidence})` });
+      const label = el('span', { textContent: PARAM_LABELS[name] ?? name, title: `${key}(現在の根拠: ${value.confidence})` });
       if (missing.includes(key)) label.style.color = '#c0362c';
-      rows.push(el('div', { className: 'row' }, label, input, measured));
+      if (!rows.some((r) => r.dataset.part === id)) {
+        const head = el('h3', { textContent: library[id].name });
+        head.dataset.part = id;
+        rows.push(head);
+      }
+      const row = el('div', { className: 'row' }, label, input, measured);
+      row.dataset.part = id;
+      rows.push(row);
     }
   }
   $('overrides').replaceChildren(el('p', { textContent: '右のチェックは「実測した」の意味です。未チェックは仮の値(UNKNOWN扱い)。' }), ...rows);
@@ -284,9 +310,11 @@ function renderComparison(shown) {
 }
 
 function renderCandidates() {
-  const usable = state.results.filter((r) => r.status === 'ok' && !r.duplicate_of)
+  // candidates with a failed check stay in the job record but are never offered
+  const usable = state.results.filter((r) => r.status === 'ok' && !r.duplicate_of && !r.report.geometric_fail_count)
     .sort((a, b) => rank(a).reduce((d, v, i) => d || v - rank(b)[i], 0));
-  const signature = usable.map((r) => r.key).join() + selected;
+  const excluded = state.results.filter((r) => r.status === 'rejected' || (r.status === 'ok' && r.report.geometric_fail_count)).length;
+  const signature = usable.map((r) => r.key).join() + selected + excluded;
   if (signature === listSignature) return;
   listSignature = signature;
   renderComparison(usable.slice(0, 8));
@@ -297,7 +325,7 @@ function renderCandidates() {
       el('small', { textContent: `${fails ? `不合格 ${fails}件` : '形状検査の不合格なし'} / 未確定 ${r.report.summary.UNKNOWN}件 / 印刷 ${r.metrics.part_count}点 ${r.metrics.printed_volume_cm3} cm³` }));
     button.onclick = () => { picked = true; select(r.key); };
     return button;
-  }));
+  }), ...(excluded ? [el('p', { className: 'note', textContent: `条件を満たさない ${excluded} 案は表示していません。` })] : []));
 }
 
 function renderProblems() {
@@ -309,8 +337,8 @@ function renderProblems() {
   }
   const item = (c) => el('details', { className: `check ${c.status}` },
     el('summary', { textContent: `${c.status === 'FAIL' ? '✖' : '?'} ${c.title}` }),
-    el('p', { textContent: c.message }),
-    el('p', { textContent: c.unverified_inputs.length ? `根拠が未確定: ${c.unverified_inputs.join(', ')}` : '' }),
+    el('p', { textContent: describe(library, c.message) }),
+    el('p', { textContent: c.unverified_inputs.length ? `確認が必要な値: ${c.unverified_inputs.map((t) => describe(library, t)).join('、')}` : '' }),
     el('p', { textContent: c.measured != null ? `測定: ${JSON.stringify(c.measured)} / 要求: ${JSON.stringify(c.required)}` : '' }));
   const checks = result.report.checks;
   const fails = checks.filter((c) => c.status === 'FAIL');
@@ -427,6 +455,7 @@ $('history').onchange = () => {
 };
 
 const examples = await (async () => {
+  competitions = await api('/api/competitions');
   library = Object.fromEntries((await api('/api/library')).map((c) => [c.id, c]));
   return api('/api/examples');
 })();

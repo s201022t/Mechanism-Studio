@@ -17,6 +17,7 @@ DEFAULT_RULES = {
     "grid_bore": 5.0, "grid_counterbore": 6.0, "grid_counterbore_depth": 0.8, "grid_pitch": 8.0,
     "split_lap": 20.0, "split_clearance": 0.2,
     "m3_grid_pitch": 8.0, "hex_key_diameter": 1.8, "lap_boss_height": 3.0, "wire_bend_target": 6.0, "window_rib": 3.0, "min_engagement": 4.0,
+    "corner_radius": 8.0, "header_gap": 2.5, "module_gap": 0.6,
 }
 
 

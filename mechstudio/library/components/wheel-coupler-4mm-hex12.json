@@ -1,0 +1,21 @@
+{
+  "id": "wheel-coupler-4mm-hex12",
+  "name": "ホイールカプラー 4mm D軸 → 12mm六角(購入品)",
+  "category": "mechanical",
+  "manufacturer": null,
+  "part_number": null,
+  "revision": null,
+  "color": "#9ca3af",
+  "params": {
+    "flange_diameter": {
+      "value": 16.0,
+      "unit": "mm",
+      "confidence": "planning",
+      "source": "envelope reserved for the owner's ready-made coupler; not measured",
+      "note": ""
+    }
+  },
+  "notes": [
+    "Bought part supplied with the wheels (owner answer 2026-12-31): nothing is printed for it. Length follows the motor face and the wheel seat; check the real part."
+  ]
+}

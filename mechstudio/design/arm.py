@@ -145,12 +145,35 @@ def generate_lift(request: dict, library: dict, check: bool = True) -> dict:
             "facts": facts, "fasteners": built.fasteners, "design": built, "params": p}
 
 
+JAW_CLEARANCE = 4.0      # open jaws are this much wider than the object
+OBJECT_FIELDS = ("width_mm", "depth_mm", "height_mm", "mass_g")
+
+
+def from_object(request: dict) -> dict:
+    """Sizes that follow from the object to be handled, where they were not given."""
+    target = request.get("object")
+    if target is None:
+        return request
+    if not isinstance(target, dict) or any(
+            key in target and (isinstance(target[key], bool) or not isinstance(target[key], (int, float))
+                               or not 0 < target[key] <= 2000) for key in OBJECT_FIELDS):
+        raise DesignError("対象物の寸法(mm)と質量(g)は正の数で指定してください", "missing_input", ["object"])
+    request = dict(request)
+    if request.get("mechanism") == "gripper" and not request.get("stroke_mm") and "width_mm" in target:
+        closed = 2.0                                  # gap between closed jaws (stage.CLOSED_GAP)
+        request["stroke_mm"] = max(5, math.ceil((target["width_mm"] + JAW_CLEARANCE - closed) / 2))
+    if request.get("mechanism") == "lift" and request.get("load_n") is None and "mass_g" in target:
+        request["load_n"] = round(target["mass_g"] * 9.81 / 1000, 2)
+    return request
+
+
 def generate(request: dict, library: dict, check: bool = True) -> dict:
     """Build the mechanism and verify it. Returns {printed, components, report, facts}.
 
     ``check=False`` builds the shapes only, to measure the room an arm needs
     before its final dimensions are known; such a result carries no verification.
     """
+    request = from_object(request)
     if request.get("mechanism") == "lift":
         return generate_lift(request, library, check)
     p, rules = make_rules_only(request, library, ARM_RULES)

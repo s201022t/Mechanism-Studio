@@ -2,6 +2,7 @@
   "name": "WRO 独立2輪ベース + グリッパー",
   "kind": "base",
   "printer": "bambu-a1-mini",
+  "competition": "wro-2026-robomission/senior",
   "track_mm": 170,
   "line_sensor_pitch_mm": 25,
   "symmetry": "preferred",

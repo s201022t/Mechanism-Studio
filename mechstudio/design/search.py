@@ -9,7 +9,7 @@ from pathlib import Path
 from ..cad import kernel, printfiles
 from ..verify.base import verify
 from ..verify.wiring import MAX_FREE
-from . import base, manual
+from . import base, evaluation, manual
 from .params import DesignError
 
 
@@ -143,7 +143,8 @@ def export(design: base.Design, result: dict, directory) -> list[str]:
     (out / "report.json").write_text(json.dumps(
         {"request": design.request, "result": result, "inputs_used": design.params.used, "files": written},
         ensure_ascii=False, indent=1), encoding="utf-8")
-    return written + ["bom.csv", "report.json", "export_check.json"]
+    written += ["bom.csv", "report.json", "export_check.json"]
+    return written + evaluation.write(design, result, out, written)
 
 
 def check_export(printed: dict, out: Path) -> dict:

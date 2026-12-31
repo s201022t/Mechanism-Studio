@@ -6,17 +6,17 @@ Printed parts are built mirrored about x = 0.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import SimpleNamespace
 
 from ..cad import kernel
 from ..library.store import Component
-from . import fixtures, ports, wheel, wiring
+from . import fixtures, outline, ports, wheel, wiring
 from .fixtures import Fastener
 from .params import DEFAULT_RULES, DesignError, Params
 
 SIDES = (("left", -1.0), ("right", 1.0))
-DECK_ROLES = {"controller"}
+COUPLER_ID = "wheel-coupler-4mm-hex12"
 
 
 @dataclass
@@ -49,6 +49,7 @@ class Design:
     extra_checks: list = field(default_factory=list)    # results of sub-assemblies checked on their own
     animation: dict = field(default_factory=dict)       # printed name -> how it moves (viewer only)
     clips: list = field(default_factory=list)           # wire posts grown from the plate
+    purchased_stage: dict = field(default_factory=dict)  # assembly order of bought strips, 2.5 if absent
 
     def instance(self, role: str) -> list[Instance]:
         return [i for i in self.instances if i.role == role]
@@ -109,8 +110,10 @@ def selection(request: dict, params: Params) -> dict[str, list[str]]:
     for entry in request.get("components", []):
         component = params.component(entry["id"])
         count = entry.get("count", 1)
-        if not isinstance(count, int) or isinstance(count, bool) or not 1 <= count <= 16:
-            raise DesignError(f"count for {component.id} must be 1..16", "missing_input", [component.id])
+        if not isinstance(count, int) or isinstance(count, bool) or not 0 <= count <= 16:
+            raise DesignError(f"{component.name} の個数は 0〜16 の整数で指定してください", "missing_input", [component.id])
+        if count == 0:
+            continue                            # left out of the design altogether
         role = entry.get("role") or {
             "motor": "motor", "wheel": "tire", "battery": "battery", "caster": "caster",
             "controller": "controller", "breadboard": "board", "adc": "board", "servo": "servo",
@@ -119,20 +122,26 @@ def selection(request: dict, params: Params) -> dict[str, list[str]]:
         if component.id == "maker-reflect-130181" and not entry.get("role"):
             role = "line_sensor"
         if role is None:
-            raise DesignError(f"{component.id} cannot be placed on a base", "no_solution")
+            raise DesignError(f"{component.name} はベースに載せる部品ではありません", "no_solution")
         if role == "controller" and roles.get("controller"):
             role = "board"                      # first controller is the main one
         roles.setdefault(role, []).extend([component.id] * count)
-    for role, needed in (("motor", 2), ("tire", 2)):
-        if len(roles.get(role, [])) != needed:
-            raise DesignError(f"a two-wheel base needs exactly {needed} of role '{role}'", "missing_input", [role])
+    for role, label in (("motor", "モータ"), ("tire", "ホイール")):
+        if len(roles.get(role, [])) != 2:
+            raise DesignError(f"独立2輪ベースには{label}が2個必要です(指定: {len(roles.get(role, []))}個)",
+                              "missing_input", [role])
         if len(set(roles[role])) != 1:
-            raise DesignError(f"left and right '{role}' must be the same component", "no_solution")
-    for role in ("battery", "caster", "controller"):
+            raise DesignError(f"左右の{label}は同じ部品にしてください", "no_solution")
+    for role, label in (("battery", "バッテリー"), ("controller", "制御基板")):
         if len(roles.get(role, [])) != 1:
-            raise DesignError(f"the base needs exactly one '{role}'", "missing_input", [role])
+            raise DesignError(f"ベースには{label}が1個必要です(指定: {len(roles.get(role, []))}個)",
+                              "missing_input", [role])
+    casters = roles.get("caster", [])
+    if not 1 <= len(casters) <= 2 or len(set(casters)) != 1:
+        raise DesignError(f"キャスターは同じものを1個か2個指定してください(指定: {len(casters)}個)",
+                          "missing_input", ["caster"])
     if roles.get("servo"):
-        raise DesignError("servos belong to the arm generator, not the base", "no_solution")
+        raise DesignError("サーボはアームの条件で指定します(ベースの部品には入れられません)", "no_solution")
     return roles
 
 
@@ -197,6 +206,25 @@ def _pack(items: list[Item], half_width: float, gap: float, mirrored: bool) -> t
     return placed, depth
 
 
+def _on_breadboard(host: Item, modules: list[Item], gap: float):
+    """Rows of modules on the breadboard. Returns ([(module, dx, dy)], names that do not fit)."""
+    width, depth = host.size[0], host.size[1]
+    chosen, left = [], []
+    used = 0.0
+    for module in modules:
+        x, y, z = module.size
+        if x < y:                                   # header rows run along the columns
+            x, y = y, x
+        if x <= width and used + y <= depth:
+            module.size, module.rotated = (x, y, z), module.size[0] < module.size[1]
+            chosen.append((module, used))
+            used += y + gap
+        else:
+            left.append(module.key)
+    total = used - gap if chosen else 0.0
+    return [(m, 0.0, at - total / 2 + m.size[1] / 2) for m, at in chosen], left
+
+
 def _motor_shape(p: Params, motor: str, face_x: float, side: float, axis_z: float):
     """Envelope of one gear motor. The body points inwards from the mounting face."""
     body_d = p.get(motor, "body_diameter")
@@ -253,7 +281,7 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
     thread = p.get(motor, "mount_thread")
     track = request.get("track_mm")
     if not isinstance(track, (int, float)) or isinstance(track, bool) or not 40 <= track <= 600:
-        raise DesignError("track_mm (40..600) is required", "missing_input", ["track_mm"])
+        raise DesignError("トレッド(track_mm)は 40〜600 mm で指定してください", "missing_input", ["track_mm"])
 
     items = {"battery": _footprint(p, battery, "battery", 0), "controller": _footprint(p, controller, "controller", 0)}
     boards = [_footprint(p, cid, "board", i) for i, cid in enumerate(roles.get("board", []))]
@@ -293,10 +321,8 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
         raise DesignError(f"caster height {caster_h:g} mm exceeds the plate underside {plate_bottom:.1f} mm",
                           "no_solution")
 
-    if bought and threaded and caster_h + thread_l > plate_top + 0.5:
-        raise DesignError("the caster thread would stick out above the plate", "no_solution")
     if bought and not face_x + shaft_l + 3.0 <= tire_inner + seat_depth + hex_depth - 4.0:
-        raise DesignError("the hex adapter cannot hold the axle screw beyond the motor shaft", "no_solution")
+        raise DesignError("the coupler cannot hold the axle screw beyond the motor shaft", "no_solution")
     if not 2 * (wheel.HUB_R + wheel.RIM_T + 2) < rim_d < wheel_d - 2 * wheel.LIP_H:
         raise DesignError(f"rim diameter {rim_d:g} mm cannot be printed inside a {wheel_d:g} mm tyre", "geometry")
     wall_half = body_d / 2 + 4.0
@@ -314,8 +340,20 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
         pillar_x = min(half_w - 5.0, max(item.size[0] / 2, 30.0))
     start = (pillar_y + 4.0 + g) if deck else (motor_zone + g)
 
-    zone_items: dict[str, list[Item]] = {"front": [], "rear": []}
+    # parts that plug into the breadboard ride on it and take no room of their own
+    mounted: list[tuple[Item, float, float]] = []      # child, offset from the breadboard centre
+    not_mounted: list[str] = []
+    host = next((b for b in boards if p.component(b.component_id).category == "breadboard"), None)
+    if host is not None and request.get("breadboard_mount", True):
+        modules = sorted((b for b in boards if p.component(b.component_id).category in ("sensor", "adc")),
+                         key=lambda b: (-b.size[0] * b.size[1], b.key))
+        mounted, not_mounted = _on_breadboard(host, modules, r["module_gap"])
+        boards = [b for b in boards if all(b is not child for child, _, _ in mounted)]
+
+    zone_items: dict[str, list[Item]] = {"front": [], "rear": [], "deck": []}
     if not deck:
+        if "deck" in (layout["battery"], layout["boards"]):
+            raise DesignError("an upper level exists only with the controller on it", "no_solution")
         item = items["controller"]
         if layout["rotate_controller"]:
             item.size, item.rotated = (item.size[1], item.size[0], item.size[2]), True
@@ -327,22 +365,51 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
     if request.get("arm"):
         from . import mount                     # imports the arm generator, which imports this module
         unit = mount.Unit(request, library)
+    raised = bool(unit) and layout.get("arm_mount") == "raised"
     if unit:            # always the front-most row, so that it works ahead of the robot
+        arm_item = Item("arm", "", "arm", unit.size, fixing="bolted")
+    if unit and not raised:
         zone_items["front"].append(Item("arm", "", "arm", unit.size, fixing="bolted"))
 
+    mirrored = request.get("symmetry") == "strict"
     placed: list[tuple[Item, float, float]] = []
     ends = {}
     for zone, sign in (("front", 1.0), ("rear", -1.0)):
-        rows, depth = _pack(zone_items[zone], half_w - r["edge_margin"], g, request.get("symmetry") == "strict")
+        rows, depth = _pack(zone_items[zone], half_w - r["edge_margin"], g, mirrored)
         for item, x, y in rows:
             placed.append((item, x, sign * (start + y)))
-        end = start + (depth - g if depth else 0.0)
-        ends[zone] = end
-    if unit and deck:           # the arm is lowered in from above, so it must miss the deck
-        half_y = max(items["controller"].size[1] / 2, pillar_y + 5.0)
+        ends[zone] = start + (depth - g if depth else 0.0)
+
+    # the upper level carries the controller over the axle and, on request, the
+    # battery or the small boards in front of and behind it
+    upper: list[tuple[Item, float, float]] = []
+    deck_front = deck_rear = 0.0
+    if deck:
+        half = max(items["controller"].size[1] / 2 + items["controller"].margin()[1], pillar_y + 5.0)
+        deck_front = deck_rear = half
+        over = sorted(zone_items["deck"], key=lambda i: (-i.size[0] * i.size[1], i.key))
+        for index, item in enumerate(over):
+            if item.span(0) > 2 * half_w:
+                item.size, item.rotated = (item.size[1], item.size[0], item.size[2]), True
+            if index % 2 == 0:
+                upper.append((item, 0.0, -(deck_rear + g + item.span(1) / 2)))
+                deck_rear += g + item.span(1)
+            else:
+                upper.append((item, 0.0, deck_front + g + item.span(1) / 2))
+                deck_front += g + item.span(1)
+    arm_rise = 0.0
+    if raised:          # on posts above the low parts in front, so that it shares their length
+        tops = [item.lift + item.size[2] for item, _, _ in placed]
+        if mounted:                                  # plugged modules stand on the breadboard
+            tops.append(host.size[2] + r["header_gap"] + max(child.size[2] for child, _, _ in mounted))
+        arm_rise = max(tops + [fixtures.LIP_T]) + 10.0           # room for plugs and wires underneath
+        half = arm_item.span(1) / 2
+        floor = max(deck_front if deck else 0.0, motor_zone) + g + half     # clear of deck and motor walls
+        placed.append((arm_item, 0.0, max(floor, ends["front"] - half)))     # it may overhang the plate
+    if unit and deck and not raised:           # the arm is lowered in from above, so it must miss the deck
         for index, (item, x, y) in enumerate(placed):
             if item.role == "arm":
-                extra = max(0.0, half_y + g - (y - item.span(1) / 2))
+                extra = max(0.0, deck_front + g - (y - item.span(1) / 2))
                 placed[index] = (item, x, y + extra)
                 ends["front"] += extra
 
@@ -404,9 +471,27 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
     caster_zone = layout["caster"]
     caster_sign = 1.0 if caster_zone == "front" else -1.0
     caster_reach = caster_d / 2 + 4.0
+    caster_count = len(roles["caster"])
+    caster_x = 0.0
+    if caster_count == 2:                  # side by side, as far apart as the walls allow
+        caster_x = min(half_w - caster_reach - 2.0, 40.0)
+        if caster_x < caster_reach:
+            raise DesignError("the base is too narrow for two casters", "no_solution")
+    caster_xs = [0.0] if caster_count == 1 else [-caster_x, caster_x]
+    # a screw-in caster whose thread ends above the plate must not have a part over it
+    thread_out = threaded and caster_h + thread_l > plate_top + 0.5
+    before = len(under)
+    if thread_out:
+        for item, x, y in placed:
+            if item.role == "arm" and raised:       # it stands on posts, well above the thread
+                continue
+            under.append(_rect(x - item.size[0] / 2, y - item.size[1] / 2,
+                               x + item.size[0] / 2, y + item.size[1] / 2))
     caster_y = outward(caster_sign, max(motor_zone + caster_reach, ends[caster_zone] - caster_reach),
-                       caster_reach, caster_reach)
-    under.append(_rect(-caster_reach, caster_y - caster_reach, caster_reach, caster_y + caster_reach))
+                       caster_x + caster_reach, caster_reach)
+    del under[before:]
+    for cx_ in caster_xs:
+        under.append(_rect(cx_ - caster_reach, caster_y - caster_reach, cx_ + caster_reach, caster_y + caster_reach))
     ends[caster_zone] = max(ends[caster_zone], abs(caster_y) + caster_reach)
 
     sensor_places = []
@@ -457,6 +542,10 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
         def holes_at(at):
             return [(x + hx - cx, at + hy - cy) for hx, hy in unit.holes]
 
+        if raised:          # the posts stand on the plate, so they must miss the parts on it too
+            taken += [_rect(a - i.span(0) / 2, b - i.span(1) / 2, a + i.span(0) / 2, b + i.span(1) / 2)
+                      for i, a, b in placed if i.role != "arm"]
+
         def free(at):
             return not any(rect[0] < a + 4 and a - 4 < rect[2] and rect[1] < b + 4 and b - 4 < rect[3]
                            for a, b in holes_at(at) for rect in taken)
@@ -469,14 +558,23 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
         if chosen is None:
             raise DesignError("the arm's screws collide with parts under the plate", "no_solution")
         placed[index] = (item, x, chosen)
-        ends["front"] = max(ends["front"], chosen + half)
+        # posts need the plate only under themselves; a flat-bolted arm needs it under all of it
+        ends["front"] = max(ends["front"], max(b for _, b in holes_at(chosen)) + 5.0 if raised else chosen + half)
         arm_at = (x, chosen)
         arm_holes = holes_at(chosen)
 
     y_front = ends["front"] + r["edge_margin"]
     y_rear = -(ends["rear"] + r["edge_margin"])
+    limit = None
+    if request.get("competition"):
+        from ..verify import competition
+        limit = competition.selected(request)[0]["start_size_mm"]
     if plan_only:
         extra = 1 if deck else 0
+        overall = max(y_front, deck_front) - min(y_rear, -deck_rear)
+        # the plate can only be shorter than this by its rounded corners
+        if limit and overall > limit[1] + 2.0:
+            raise DesignError(f"大会の開始サイズ {limit[1]} mm を超えます(全長 約{overall:.0f} mm)", "no_solution")
         if request.get("printer"):
             limit_x, limit_y = (p.get(request["printer"], f"build_{n}") for n in "xy")
             p.require_complete()
@@ -488,14 +586,17 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
         weights = [(item.size[0] * item.size[1] * item.size[2] * (0.2 if item.role == "arm" else 1.0), y)
                    for item, _, y in placed]
         weights += [(item.size[0] * item.size[1] * item.size[2], y) for item, _, y in sensor_places]
-        weights += [(caster_d * caster_d * caster_h * 0.6, caster_y), (2 * body_d * body_d * motor_len * 0.8, 0.0)]
+        weights += [(caster_count * caster_d * caster_d * caster_h * 0.6, caster_y),
+                    (2 * body_d * body_d * motor_len * 0.8, 0.0)]
+        weights += [(item.size[0] * item.size[1] * item.size[2], y) for item, _, y in upper]
         if deck:
             weights.append((controller_item.size[0] * controller_item.size[1] * controller_item.size[2], 0.0))
         cy = sum(w * y for w, y in weights) / sum(w for w, _ in weights)
         balanced = min(0.0, caster_y) <= cy <= max(0.0, caster_y)
-        return {"length": y_front - y_rear, "extra_parts": extra, "balanced": balanced}
+        return {"length": overall, "extra_parts": extra, "balanced": balanced}
     if unit:                # now that the front edge is known, lengthen the arm to work beyond it
-        unit = unit.reaching(request, library, arm_at[1], y_front, plate_top, r["min_ground_clearance"])
+        unit = unit.reaching(request, library, arm_at[1], y_front, plate_top + arm_rise,
+                             r["min_ground_clearance"])
 
     design = Design(request, p, dict(layout))
     keepout: list[tuple] = []
@@ -575,20 +676,49 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
 
     if unit:                    # pilot holes for the screws that hold the arm
         for x, y in arm_holes:
-            cuts.append(kernel.cylinder((x, y, plate_bottom - 1), (0, 0, 1), r["m3_pilot"] / 2, plate_t + 2))
+            if arm_rise:
+                add.append(kernel.cylinder((x, y, plate_top - 0.01), (0, 0, 1), 4.0, arm_rise + 0.01))
+            cuts.append(kernel.cylinder((x, y, plate_bottom - 1), (0, 0, 1), r["m3_pilot"] / 2,
+                                        plate_t + arm_rise + 2))
         half_x, half_y = unit.size[0] / 2, unit.size[1] / 2
-        keepout.append(_rect(arm_at[0] - half_x, arm_at[1] - half_y, arm_at[0] + half_x, arm_at[1] + half_y))
+        if raised:
+            keepout += [_rect(x - 5.0, y - 5.0, x + 5.0, y + 5.0) for x, y in arm_holes]
+        else:
+            keepout.append(_rect(arm_at[0] - half_x, arm_at[1] - half_y, arm_at[0] + half_x, arm_at[1] + half_y))
+
+    upper_fixings: list[fixtures.Fixing] = []
+    for item, x, y in upper:
+        label = item.key.replace(":", "_").replace(".", "_")
+        level = (deck_bottom, deck_top)
+        if item.role == "battery":
+            fixing = fixtures.strap(label, x, y, item.size[0], item.size[1], item.size[2], level, r)
+        elif item.fixing == "captured":
+            fixing = fixtures.clamp(label, x, y, item.size[0], item.size[1], item.size[2], level, 1, r, 3.1,
+                                    item.clip_axis())
+        else:
+            fixing = fixtures.fences_only(x, y, item.size[0], item.size[1], item.size[2], level)
+        for name in fixing.parts:
+            fixing.info.setdefault(name, {"stage": 3.1, "removal": ((0, 0, 60),)})
+        upper_fixings.append(fixing)
+        design.purchased_stage.update({name: 3.3 for name in fixing.purchased})   # after what it holds
 
     # ---- footprints that must stay free of grid holes --------------------
     for item, x, y in placed:
+        if item.role == "arm" and raised:
+            continue
         footprints.append(_rect(x - item.span(0) / 2, y - item.span(1) / 2,
                              x + item.span(0) / 2, y + item.span(1) / 2))
     reach_c = caster_d / 2 + 4.0
-    keepout.append(_rect(-reach_c, caster_y - reach_c, reach_c, caster_y + reach_c))
-    if threaded:
-        fixings.append(fixtures.threaded_socket(0.0, caster_y, thread_d, thread_l, caster_h, plate, r))
-    else:
-        fixings.append(fixtures.caster_socket(0.0, caster_y, caster_d, caster_h, plate_bottom, r, 2))
+    for index, at_x in enumerate(caster_xs):
+        keepout.append(_rect(at_x - reach_c, caster_y - reach_c, at_x + reach_c, caster_y + reach_c))
+        if threaded:
+            fixings.append(fixtures.threaded_socket(at_x, caster_y, thread_d, thread_l, caster_h, plate, r))
+        else:
+            fixing = fixtures.caster_socket(at_x, caster_y, caster_d, caster_h, plate_bottom, r, 2)
+            if caster_count == 2:
+                fixing.fasteners = [replace(f, name=f.name.replace("caster:", f"caster{index + 1}:"))
+                                    for f in fixing.fasteners]
+            fixings.append(fixing)
     sensor_drop = 0.0
     sensor_face = None
     if screwed_sensor:
@@ -649,14 +779,26 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
             fixing.cut.append(kernel.box(sx - half_slot, sy - half_slot, face - 1,
                                          sx + half_slot, sy + half_slot, plate_top + 1))
 
+    # ---- outline: only as wide and as long as what it carries needs --------
+    strict_shape = request.get("symmetry") != "free"
+    wanted = [_rect(-half_w, -wall_half, half_w, wall_half)] + list(keepout) + list(footprints)
+    for fixing in fixings:
+        for shape in fixing.add + fixing.cut:
+            lo, hi = kernel.bbox(shape)
+            wanted.append((lo[0], lo[1], hi[0], hi[1]))
+    contour = outline.rounded_hull(wanted, r["edge_margin"], r["corner_radius"], half_w, strict_shape)
+    _, y_rear, _, y_front = outline.bounds(contour)
+    add[0] = kernel.prism_xy(contour, plate_bottom, plate_top)
+
     # ---- split plan (decided before the grid so lap screws keep their room) --
     split = None
     if request.get("printer"):
         limits = [p.get(request["printer"], f"build_{n}") for n in "xyz"]
         p.require_complete()
-        split = _plan_split((-half_w, y_rear, half_w, y_front), limits, keepout, motor_zone, r,
+        split = _plan_split(outline.bounds(contour), limits, keepout, motor_zone, r,
                             screw_holes=pillars + ([] if deck else standoffs) + arm_holes
-                            + [f.seat[:2] for fixing in fixings for f in fixing.fasteners if not f.grub])
+                            + [f.seat[:2] for fixing in fixings for f in fixing.fasteners if not f.grub],
+                            contour=contour)
         if split:
             reach_screw = r["m3_counterbore"] / 2 + r["min_wall"]
             for x, y in split["screws"]:
@@ -678,6 +820,8 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
     lap_edges = [plane + s * r["split_lap"] / 2 for plane in split["planes"] for s in (-1, 1)] if split else []
 
     def clear_of(x, y, reach, areas):
+        if outline.depth_inside(contour, x, y) < reach - 1e-6:
+            return False
         if any(math.hypot(x - min(max(x, k[0]), k[2]), y - min(max(y, k[1]), k[3])) < reach for k in areas):
             return False
         along = (x if split["axis"] == 0 else y) if split else 0.0
@@ -703,6 +847,9 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
                     cx, cy = (i + 0.5) * pitch, (j + 0.5) * pitch
                     half = size / 2
                     if cx + half > band or cy - half < y_rear + 4 or cy + half > y_front - 4:
+                        continue
+                    if any(outline.depth_inside(contour, cx + a * half, cy + b * half) < rib
+                           for a in (-1, 1) for b in (-1, 1)):
                         continue
                     samples = [cx - half + size * a / 6 for a in range(7)], [cy - half + size * b / 6 for b in range(7)]
                     if not all(clear_of(x, y, rib, blocked) for x in samples[0] for y in samples[1]):
@@ -730,7 +877,7 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
         ys = [j * step for j in range(math.ceil((y_rear + reach) / step), int((y_front - reach) // step) + 1)]
         for x in xs:
             for y in ys:
-                framed = not lightening or abs(x) > band or y > y_front - 2 * step or y < y_rear + 2 * step
+                framed = not lightening or abs(x) > band or outline.depth_inside(contour, x, y) < 2 * step
                 if framed and clear_of(x, y, reach, blocked + occupied):
                     grid_points.append((x, y))
         for x, y in grid_points:
@@ -782,11 +929,19 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
     # ---- controller deck -------------------------------------------------
     deck_part = None
     if deck:
-        half_x = max(controller_item.size[0] / 2, pillar_x + 5.0)
-        half_y = max(controller_item.size[1] / 2, pillar_y + 5.0)
-        if half_x > half_w:
+        wanted = [_rect(-controller_item.size[0] / 2, -controller_item.size[1] / 2,
+                        controller_item.size[0] / 2, controller_item.size[1] / 2)]
+        wanted += [_rect(x - 4, y - 4, x + 4, y + 4) for x, y in pillars + standoffs]
+        wanted += [_rect(x - item.span(0) / 2, y - item.span(1) / 2, x + item.span(0) / 2, y + item.span(1) / 2)
+                   for item, x, y in upper]
+        for fixing in upper_fixings:
+            for shape in fixing.add + fixing.cut:
+                lo, hi = kernel.bbox(shape)
+                wanted.append((lo[0], lo[1], hi[0], hi[1]))
+        deck_contour = outline.rounded_hull(wanted, 1.0, 5.0, None, strict_shape)
+        if max(abs(x) for x, _ in deck_contour) > half_w + 1e-6:
             raise DesignError("controller deck is wider than the base", "no_solution")
-        body = [kernel.box(-half_x, -half_y, deck_bottom, half_x, half_y, deck_top)]
+        body = [kernel.prism_xy(deck_contour, deck_bottom, deck_top)]
         holes = []
         for x, y in standoffs:
             if controller_item.lift > 0:
@@ -798,6 +953,9 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
                 raise DesignError("deck pillar collides with a board standoff", "geometry")
             holes.append(kernel.cylinder((x, y, deck_bottom - 1), (0, 0, 1), r["m3_clearance"] / 2, plate_t + 2))
             holes.append(kernel.cylinder((x, y, deck_top), (0, 0, -1), r["m3_counterbore"] / 2, 2.0))
+        for fixing in upper_fixings:
+            body += fixing.add
+            holes += fixing.cut
         deck_part = kernel.cut(kernel.fuse(body), holes)
         for i, (x, y) in enumerate(pillars):
             design.fasteners.append(Fastener(f"controller_deck:screw_{i + 1}", (x, y, deck_top - 2.0),
@@ -812,7 +970,7 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
         design.printed[name] = part
         design.part_info[name] = {"stage": 4, "removal": ((0, 0, 60),)}
     design.fasteners += fender_screws
-    for fixing in fixings:
+    for fixing in fixings + upper_fixings:
         design.fasteners += fixing.fasteners
         design.purchased.update(fixing.purchased)
         for name, part in fixing.parts.items():
@@ -852,19 +1010,21 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
                      {"centre": [side * track / 2, 0.0, axis_z], "side": side},
                      stage=6, removal=(), fixing="tyre")
         if bought:
-            solid, set_screw, axle = wheel.hex_adapter(side, wall_outer, tire_inner, seat_depth, hex_depth,
-                                                       hex_flats, hub_t, axis_z, shaft_d, flat_t,
-                                                       face_x + shaft_l, r, f"wheel_{name}")
-            design.fasteners.append(axle)
+            solid, set_screw, axle = wheel.coupler(side, wall_outer, tire_inner, seat_depth, hex_depth,
+                                                   hex_flats, hub_t, axis_z, shaft_d, flat_t,
+                                                   face_x + shaft_l, r, f"wheel_{name}")
             design.instances[-1].shape = wheel.bought_wheel(side, tire_inner, wheel_w, wheel_d, rim_d,
                                                             seat_depth, hex_depth, hex_flats, hub_t, axis_z)
             design.instances[-1].removal = ((side * 40.0, 0, 0),)
+            add_instance(f"wheel_{name}", COUPLER_ID, "coupler", solid,
+                         {"side": side}, stage=5, removal=((side * 40.0, 0, 0),), fixing="set_screw")
+            design.fasteners += [axle, set_screw]
         else:
             solid, set_screw = wheel.wheel(side, tire_inner, wheel_w, rim_d, axis_z, shaft_d, flat_t,
                                            face_x + shaft_l, r, f"wheel_{name}")
-        design.printed[f"wheel_{name}"] = solid
-        design.part_info[f"wheel_{name}"] = {"stage": 5, "removal": ((side * 40.0, 0, 0),)}
-        design.fasteners.append(set_screw)
+            design.printed[f"wheel_{name}"] = solid
+            design.part_info[f"wheel_{name}"] = {"stage": 5, "removal": ((side * 40.0, 0, 0),)}
+            design.fasteners.append(set_screw)
     for item, x, y in placed:
         if item.role == "arm":
             continue
@@ -880,16 +1040,34 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
                      kernel.box(-item.size[0] / 2, -item.size[1] / 2, z,
                                 item.size[0] / 2, item.size[1] / 2, z + item.size[2]),
                      {"centre": [0.0, 0.0, z], "rotated": item.rotated}, stage=3.2, fixing=item.fixing)
-    if threaded:        # ball, hexagon and the core of the thread
-        hexed = p.get(caster, "hex_flats")
-        shape = kernel.fuse([
-            kernel.cylinder((0, caster_y, 0), (0, 0, 1), ball_d / 2, ball_out + 0.01),
-            fixtures.hexagon((0, caster_y, ball_out), "z", hexed, caster_h - ball_out),
-            kernel.cylinder((0, caster_y, caster_h - 0.01), (0, 0, 1), thread_d / 2 - 0.55, thread_l)])
-    else:
-        shape = kernel.cylinder((0, caster_y, 0), (0, 0, 1), caster_d / 2, caster_h)
-    add_instance(f"caster:{caster}:0", caster, "caster", shape,
-                 {"centre": [0.0, caster_y, 0.0]}, removal=((0, 0, -40),), fixing="socket")
+    for item, x, y in upper:
+        z = deck_top
+        add_instance(item.key, item.component_id, item.role,
+                     kernel.box(x - item.size[0] / 2, y - item.size[1] / 2, z,
+                                x + item.size[0] / 2, y + item.size[1] / 2, z + item.size[2]),
+                     {"centre": [x, y, z], "rotated": item.rotated}, stage=3.15, fixing=item.fixing)
+    if mounted:
+        carrier = next(i for i in design.instances if i.key == host.key)
+        cx_, cy_, cz_ = carrier.pose["centre"]
+        for child, dx, dy in mounted:
+            z = cz_ + host.size[2] + r["header_gap"]
+            add_instance(child.key, child.component_id, child.role,
+                         kernel.box(cx_ + dx - child.size[0] / 2, cy_ + dy - child.size[1] / 2, z,
+                                    cx_ + dx + child.size[0] / 2, cy_ + dy + child.size[1] / 2, z + child.size[2]),
+                         {"centre": [cx_ + dx, cy_ + dy, z], "rotated": child.rotated, "on": host.key},
+                         stage=carrier.stage + 0.05, fixing="plugged")
+    design.facts["breadboard"] = {"mounted": [c.key for c, _, _ in mounted], "not_mounted": not_mounted}
+    for index, at_x in enumerate(caster_xs):
+        if threaded:        # ball, hexagon and the core of the thread
+            hexed = p.get(caster, "hex_flats")
+            shape = kernel.fuse([
+                kernel.cylinder((at_x, caster_y, 0), (0, 0, 1), ball_d / 2, ball_out + 0.01),
+                fixtures.hexagon((at_x, caster_y, ball_out), "z", hexed, caster_h - ball_out),
+                kernel.cylinder((at_x, caster_y, caster_h - 0.01), (0, 0, 1), thread_d / 2 - 0.55, thread_l)])
+        else:
+            shape = kernel.cylinder((at_x, caster_y, 0), (0, 0, 1), caster_d / 2, caster_h)
+        add_instance(f"caster:{caster}:{index}", caster, "caster", shape,
+                     {"centre": [at_x, caster_y, 0.0]}, removal=((0, 0, -40),), fixing="socket")
     for sensor, x, y in sensor_places_done:
         sid = sensor.component_id
         tall, board_t, pin = sensor.size[2], p.get(sid, "board_thickness"), p.get(sid, "pin_length")
@@ -921,7 +1099,8 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
         "extension_standard": standard, "outline": [-half_w, y_rear, half_w, y_front],
     }
     if unit:
-        unit.place(design, arm_at[0], arm_at[1], plate_top, plate_bottom)
+        unit.place(design, arm_at[0], arm_at[1], plate_top + arm_rise, plate_bottom)
+        design.facts["arm"]["rise_mm"] = round(arm_rise, 1)
     if split:
         _apply_split(design, split)
     wiring.route(design)
@@ -931,14 +1110,14 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
     return design
 
 
-def _plan_split(outline, limits, keepout, motor_zone, r, screw_holes=()) -> dict | None:
+def _plan_split(box, limits, keepout, motor_zone, r, screw_holes=(), contour=None) -> dict | None:
     """Half-lap splits across the oversize direction, or None if the plate fits.
 
     One split is used when a line with room for two lap screws exists, otherwise
     two. A plate that is oversize in both X and Y is left whole; the build volume
     check then reports the failure.
     """
-    x0, y0, x1, y1 = outline
+    x0, y0, x1, y1 = box
     over_x, over_y = x1 - x0 > limits[0], y1 - y0 > limits[1]
     if over_x == over_y:
         return None
@@ -950,6 +1129,8 @@ def _plan_split(outline, limits, keepout, motor_zone, r, screw_holes=()) -> dict
     other_lo, other_hi = (y0, y1) if axis == 0 else (x0, x1)
 
     def free(x, y):
+        if contour is not None and outline.depth_inside(contour, x, y) < reach:
+            return False
         return (x0 + reach <= x <= x1 - reach and y0 + reach <= y <= y1 - reach and all(
             math.hypot(x - min(max(x, k[0]), k[2]), y - min(max(y, k[1]), k[3])) >= reach for k in keepout))
 
@@ -1040,14 +1221,17 @@ def _frange(start: float, stop: float, step: float):
         value += step
 
 
-def layouts() -> list[dict]:
+def layouts(request: dict | None = None) -> list[dict]:
     """Every discrete arrangement the search will try, in a stable order."""
     result = []
     for controller in ("rear", "deck", "front"):
+        levels = ("front", "rear", "deck") if controller == "deck" else ("front", "rear")
         for rotate in (False, True):
-            for battery in ("front", "rear"):
-                for boards in ("front", "rear"):
+            for battery in levels:
+                for boards in levels:
                     for caster in ("rear", "front"):
                         result.append({"controller": controller, "rotate_controller": rotate,
                                        "battery": battery, "boards": boards, "caster": caster})
+    if request and request.get("arm"):
+        result = [{**layout, "arm_mount": mount} for layout in result for mount in ("raised", "level")]
     return result

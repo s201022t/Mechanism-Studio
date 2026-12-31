@@ -131,7 +131,8 @@ class Unit:
             design.fasteners.append(Fastener(f"arm_{screw.name}", point(screw.seat), direction, screw.length,
                                              STAGE, into=screw.into, grub=screw.grub, bench=True))
         top = plate_top - self.bottom + self.built.facts["plate_bottom"] + 4.0
-        length = standard_length(top - plate_top + rules["min_engagement"])
+        plate_surface = design.facts["plate_top"]                 # the posts, if any, stand on it
+        length = standard_length(top - plate_surface - (plate_top - plate_surface) + rules["min_engagement"])
         for i, (hx, hy) in enumerate(self.holes):
             design.fasteners.append(Fastener(f"arm_mount:screw_{i + 1}", (hx + dx, hy + dy, top), (0, 0, -1),
                                              length, STAGE + 0.5))

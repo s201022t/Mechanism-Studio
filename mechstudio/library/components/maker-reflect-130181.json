@@ -11,42 +11,42 @@
       "value": 8.4,
       "unit": "mm",
       "confidence": "datasheet",
-      "source": "https://akizukidenshi.com/goodsaffix/MAKER-REFLECT%20Datasheet.pdf (Cytron Rev 1.0, fig. 3, read 2026-12-31)",
+      "source": "Cytron MAKER-REFLECT Datasheet Rev1.0 (Nov 2019), Figure 3 / Table 2, references/models/MAKER-REFLECT Datasheet.pdf p.3",
       "note": ""
     },
     "length_y": {
       "value": 18.1,
       "unit": "mm",
       "confidence": "datasheet",
-      "source": "https://akizukidenshi.com/goodsaffix/MAKER-REFLECT%20Datasheet.pdf (Cytron Rev 1.0, fig. 3, read 2026-12-31)",
+      "source": "Cytron MAKER-REFLECT Datasheet Rev1.0 (Nov 2019), Figure 3 / Table 2, references/models/MAKER-REFLECT Datasheet.pdf p.3",
       "note": "PCB: 11.1 + 7.0"
     },
     "height": {
       "value": 4.2,
       "unit": "mm",
       "confidence": "datasheet",
-      "source": "https://akizukidenshi.com/goodsaffix/MAKER-REFLECT%20Datasheet.pdf (Cytron Rev 1.0, fig. 3, read 2026-12-31)",
+      "source": "Cytron MAKER-REFLECT Datasheet Rev1.0 (Nov 2019), Figure 3 / Table 2, references/models/MAKER-REFLECT Datasheet.pdf p.3",
       "note": ""
     },
     "hole_diameter": {
       "value": 3.0,
       "unit": "mm",
       "confidence": "datasheet",
-      "source": "https://akizukidenshi.com/goodsaffix/MAKER-REFLECT%20Datasheet.pdf (Cytron Rev 1.0, fig. 3, read 2026-12-31)",
+      "source": "Cytron MAKER-REFLECT Datasheet Rev1.0 (Nov 2019), Figure 3 / Table 2, references/models/MAKER-REFLECT Datasheet.pdf p.3",
       "note": ""
     },
     "hole_from_front": {
       "value": 7.0,
       "unit": "mm",
       "confidence": "datasheet",
-      "source": "https://akizukidenshi.com/goodsaffix/MAKER-REFLECT%20Datasheet.pdf (Cytron Rev 1.0, fig. 3, read 2026-12-31)",
+      "source": "Cytron MAKER-REFLECT Datasheet Rev1.0 (Nov 2019), Figure 3 / Table 2, references/models/MAKER-REFLECT Datasheet.pdf p.3",
       "note": "from the sensor end of the PCB"
     },
     "pin_length": {
       "value": 5.6,
       "unit": "mm",
       "confidence": "datasheet",
-      "source": "https://akizukidenshi.com/goodsaffix/MAKER-REFLECT%20Datasheet.pdf (Cytron Rev 1.0, fig. 3, read 2026-12-31)",
+      "source": "Cytron MAKER-REFLECT Datasheet Rev1.0 (Nov 2019), Figure 3 / Table 2, references/models/MAKER-REFLECT Datasheet.pdf p.3",
       "note": "header pins beyond the connector end"
     },
     "board_thickness": {
@@ -60,14 +60,14 @@
       "value": 1.0,
       "unit": "mm",
       "confidence": "datasheet",
-      "source": "https://akizukidenshi.com/goodsaffix/MAKER-REFLECT%20Datasheet.pdf (Cytron Rev 1.0, fig. 3, read 2026-12-31)",
+      "source": "Cytron MAKER-REFLECT Datasheet Rev1.0 (Nov 2019), Figure 3 / Table 2, references/models/MAKER-REFLECT Datasheet.pdf p.3",
       "note": "VCC 5 V, black line on white"
     },
     "sensing_distance_max": {
       "value": 40.0,
       "unit": "mm",
       "confidence": "datasheet",
-      "source": "https://akizukidenshi.com/goodsaffix/MAKER-REFLECT%20Datasheet.pdf (Cytron Rev 1.0, fig. 3, read 2026-12-31)",
+      "source": "Cytron MAKER-REFLECT Datasheet Rev1.0 (Nov 2019), Figure 3 / Table 2, references/models/MAKER-REFLECT Datasheet.pdf p.3",
       "note": ""
     },
     "sensing_height": {
