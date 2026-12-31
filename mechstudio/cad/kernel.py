@@ -219,9 +219,23 @@ def _face_in_box(shape: TopoDS_Shape, lo: Vec, hi: Vec) -> bool:
     return any(f[3] > x0 and f[0] < x1 and f[4] > y0 and f[1] < y1 and f[5] > z0 and f[2] < z1 for f in known[1])
 
 
-def _inside(shape: TopoDS_Shape, point: Vec) -> bool:
-    for solid in solids(shape):
-        probe = BRepClass3d_SolidClassifier(solid, gp_Pnt(*point), 1e-7)
+_CLASSIFIERS: dict[int, tuple] = {}      # id -> (shape, one classifier per solid)
+
+
+def inside(shape: TopoDS_Shape, point: Vec) -> bool:
+    """Whether the point lies strictly inside one of the solids of the shape.
+
+    Loading a solid into a classifier costs far more than asking it about a point,
+    so the classifiers are kept with the shape, like the bounding box.
+    """
+    known = _CLASSIFIERS.get(id(shape))
+    if known is None or known[0] is not shape:
+        if len(_CLASSIFIERS) > 500:
+            _CLASSIFIERS.clear()
+        known = _CLASSIFIERS[id(shape)] = (shape, [BRepClass3d_SolidClassifier(s) for s in solids(shape)])
+    at = gp_Pnt(*point)
+    for probe in known[1]:
+        probe.Perform(at, 1e-7)
         if probe.State() == TopAbs_IN:
             return True
     return False
@@ -238,7 +252,7 @@ def interference_volume(a: TopoDS_Shape, b: TopoDS_Shape) -> float:
     for inner, outer, lo, hi in ((a, b, lo_a, hi_a), (b, a, lo_b, hi_b)):
         if not _face_in_box(outer, lo, hi):
             centre = tuple((lo[i] + hi[i]) / 2 for i in range(3))
-            return volume(inner) if _inside(outer, centre) else 0.0
+            return volume(inner) if inside(outer, centre) else 0.0
     shared = common(a, b)
     return sum(volume(s) for s in solids(shared))
 

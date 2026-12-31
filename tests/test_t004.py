@@ -1,5 +1,6 @@
 """T00-4: optional parts, breadboard mounting, two casters, competition limits."""
 import csv
+import dataclasses
 import json
 from pathlib import Path
 
@@ -97,9 +98,11 @@ def test_start_size_is_a_hard_limit_of_the_chosen_competition():
     assert length > 250
     screened = search.plan(request(), LIBRARY, long_layout)
     assert not screened["ok"] and "250" in screened["message"]
-    assert checks(base.generate(free, LIBRARY, long_layout))["competition_rules"].status.value == "UNKNOWN"
+    built = base.generate(free, LIBRARY, long_layout)       # the rule changes the verdict, not the shapes
+    assert checks(built)["competition_rules"].status.value == "UNKNOWN"
     # building it anyway does not make it pass: the independent check fails it
-    assert checks(base.generate(request(), LIBRARY, long_layout))["wro_start_size"].geometric.value == "FAIL"
+    judged = dataclasses.replace(built, request=request())
+    assert checks(judged)["wro_start_size"].geometric.value == "FAIL"
     assert server._invalid(request(competition="wro-2027-robomission/senior"))
 
 
@@ -109,8 +112,11 @@ def test_wide_robot_fails_the_start_size_check():
 
 
 def test_failed_candidates_are_never_offered(tmp_path):
-    state = runner.run_job(request(max_size_mm=[10, 10, 10]), tmp_path, max_candidates=68, workers=3,
+    # a width limit is not screened before the build, so every candidate reaches the checks and fails there
+    state = runner.run_job(request(max_size_mm=[10, 1000, 1000]), tmp_path, max_candidates=6, workers=2,
                            time_limit=900)
+    built = [r for r in state["results"] if r["status"] == "ok"]
+    assert built and all(r["report"]["geometric_fail_count"] > 0 for r in built)
     assert state["best"] is None and not (tmp_path / "best").exists()
     assert "条件を満たす案がありません" in state["message"]
 
@@ -170,9 +176,14 @@ def test_unknown_object_shape_is_rejected():
         arm.from_object({"mechanism": "gripper", "object": {"width_mm": 20, "shape": "sphere"}})
 
 
-def test_posts_hold_wires_from_the_deck_or_a_tab_too():
+def test_posts_hold_wires_from_the_deck_or_a_tab_too(monkeypatch):
+    booleans, original = [], kernel._boolean
+    monkeypatch.setattr(kernel, "_boolean", lambda *args: booleans.append(1) or original(*args))
     design = base.generate(request(), LIBRARY, {**COMPACT, "battery": "deck"})
     found = checks(design)
+    # speed regression guard that does not depend on the load of the PC: 342 when written,
+    # about 1000 when every post position was tried with a boolean against the whole plate
+    assert len(booleans) < 500
     assert design.clips and found["cable_fixation"].status.value == "UNKNOWN"      # no post was judged bad
     assert found["cable_fixation"].measured
     assert found["interference"].geometric.value == "PASS" and found["insertion_paths"].geometric.value == "PASS"

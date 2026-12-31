@@ -98,3 +98,14 @@ def test_corrupt_step_is_an_error(tmp_path):
     path.write_text("ISO-10303-21;\nHEADER;\ngarbage")
     with pytest.raises(kernel.CadError):
         kernel.read_step(path)
+
+
+def test_point_classification_is_reused_but_never_across_shapes():
+    plate = kernel.cut(kernel.box(0, 0, 0, 10, 10, 2), [kernel.cylinder((5, 5, -1), (0, 0, 1), 2, 4)])
+    for _ in range(2):                      # the second round uses the kept classifier
+        assert kernel.inside(plate, (1, 1, 1))
+        assert not kernel.inside(plate, (5, 5, 1))          # in the hole
+        assert not kernel.inside(plate, (1, 1, 3))
+    moved = kernel.translate(plate, (20, 0, 0))             # a new shape gets its own answer
+    assert kernel.inside(moved, (21, 1, 1)) and not kernel.inside(moved, (1, 1, 1))
+    assert kernel.inside(plate, (1, 1, 1))

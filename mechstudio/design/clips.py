@@ -85,10 +85,14 @@ def place(design) -> None:
     def anchored(x0, y0, x1, y1, way, face, owners):
         """The plate that is solid under the whole rectangle, or None."""
         za, zb = sorted((face - way * 0.6, face - way * 0.05))
+        # cheap refusal first: a foot with a point outside the plate cannot lie wholly inside it
+        probes = [(x, y, (za + zb) / 2) for x in (x0 + 0.15, (x0 + x1) / 2, x1 - 0.15)
+                  for y in (y0 + 0.15, (y0 + y1) / 2, y1 - 0.15)]
         foot = kernel.box(x0, y0, za, x1, y1, zb)
         for name, shape in owners.items():
             a, b = boxes_of[name]
             if a[0] <= x0 and x1 <= b[0] and a[1] <= y0 and y1 <= b[1] \
+                    and all(kernel.inside(shape, p) for p in probes) \
                     and kernel.interference_volume(foot, shape) >= kernel.volume(foot) - 0.01:
                 return name
         return None
