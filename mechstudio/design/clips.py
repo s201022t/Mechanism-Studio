@@ -134,7 +134,9 @@ def place(design) -> None:
             if not found:
                 continue
             twin = None
-            if strict and abs(point[0]) > diameter:
+            if strict:
+                if abs(point[0]) < 8.0:      # a post on the centre line cannot be paired with a twin
+                    continue
                 other = (-point[0], point[1], point[2])
                 twin = room(other, (-along[0], along[1]), diameter, "")      # must miss every wire
                 if not twin:

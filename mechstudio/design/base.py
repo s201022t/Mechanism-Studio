@@ -1056,7 +1056,6 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
                                     cx_ + dx + child.size[0] / 2, cy_ + dy + child.size[1] / 2, z + child.size[2]),
                          {"centre": [cx_ + dx, cy_ + dy, z], "rotated": child.rotated, "on": host.key},
                          stage=carrier.stage + 0.05, fixing="plugged")
-    design.facts["breadboard"] = {"mounted": [c.key for c, _, _ in mounted], "not_mounted": not_mounted}
     for index, at_x in enumerate(caster_xs):
         if threaded:        # ball, hexagon and the core of the thread
             hexed = p.get(caster, "hex_flats")
@@ -1098,6 +1097,7 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
         "grid_holes": len(grid_points), "windows": len(windows), "controller_at": list(controller_at),
         "extension_standard": standard, "outline": [-half_w, y_rear, half_w, y_front],
     }
+    design.facts["breadboard"] = {"mounted": [c.key for c, _, _ in mounted], "not_mounted": not_mounted}
     if unit:
         unit.place(design, arm_at[0], arm_at[1], plate_top + arm_rise, plate_bottom)
         design.facts["arm"]["rise_mm"] = round(arm_rise, 1)

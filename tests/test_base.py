@@ -169,7 +169,7 @@ def test_reexport_leaves_no_part_of_an_earlier_candidate(design, tmp_path):
 
 
 def test_strict_symmetry_pairs_identical_boards_side_by_side():
-    data = request(symmetry="strict")
+    data = request(symmetry="strict", breadboard_mount=False)      # independent boards
     for entry in data["components"]:
         if entry["id"] == "adafruit-ads7128":
             entry["count"] = 2

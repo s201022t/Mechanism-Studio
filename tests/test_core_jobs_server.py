@@ -48,12 +48,13 @@ def request(**changes):
 
 
 def test_job_time_limit_then_resume(tmp_path):
-    first = runner.run_job(request(), tmp_path, time_limit=0, max_candidates=2, workers=1)
+    data = request(competition=None)          # nothing is screened out before the time limit applies
+    first = runner.run_job(data, tmp_path, time_limit=0, max_candidates=2, workers=1)
     assert first["status"] == "time_limit" and first["done"] == 0
-    second = runner.run_job(request(), tmp_path, time_limit=600, max_candidates=2, workers=2)
+    second = runner.run_job(data, tmp_path, time_limit=600, max_candidates=2, workers=2)
     assert second["status"] == "completed" and second["done"] == 2 and second["best"]
     assert (tmp_path / "best" / "report.json").exists()
-    third = runner.run_job(request(), tmp_path, time_limit=600, max_candidates=2, workers=1)
+    third = runner.run_job(data, tmp_path, time_limit=600, max_candidates=2, workers=1)
     assert [r["key"] for r in third["results"]] == [r["key"] for r in second["results"]]
 
 

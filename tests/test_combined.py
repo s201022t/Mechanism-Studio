@@ -11,7 +11,8 @@ from mechstudio.library.store import load_library
 ROOT = Path(__file__).resolve().parents[1]
 LIBRARY = load_library()
 REQUEST = json.loads((ROOT / "examples/wro_with_gripper.json").read_text(encoding="utf-8"))
-DECK = {"controller": "deck", "rotate_controller": False, "battery": "front", "boards": "rear", "caster": "front"}
+DECK = {"controller": "deck", "rotate_controller": False, "battery": "rear", "boards": "front", "caster": "front",
+        "arm_mount": "raised"}
 
 
 @pytest.fixture(scope="module")
@@ -46,7 +47,7 @@ def test_moving_part_that_hits_the_base_is_reported(combined):
     motion = design.motion
     try:
         name, shape = motion[0]
-        design.motion = [(name, kernel.translate(shape, (0, 0, -20)))] + motion[1:]
+        design.motion = [(name, kernel.translate(shape, (0, 0, -80)))] + motion[1:]
         checks = {c.id: c for c in verify(design).checks}
         assert checks["arm_on_base_motion"].geometric is Status.FAIL
     finally:
@@ -64,7 +65,8 @@ def test_long_robot_is_split_twice_and_every_piece_fits():
     from mechstudio.cad import kernel
 
     layout = {"controller": "rear", "rotate_controller": False, "battery": "front", "boards": "front", "caster": "front"}
-    design = base.generate(REQUEST, LIBRARY, layout)
+    free = {k: v for k, v in REQUEST.items() if k != "competition"}      # longer than a competition allows
+    design = base.generate(free, LIBRARY, layout)
     assert len(design.facts["split"]["planes"]) == 2
     pieces = [n for n in design.printed if n.startswith("base_")]
     assert sorted(pieces) == ["base_front", "base_middle", "base_rear"]

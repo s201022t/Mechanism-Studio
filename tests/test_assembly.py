@@ -132,7 +132,7 @@ def test_generated_base_passes_every_assembly_check(generated):
 
 
 def test_smooth_shaft_bore_is_reported_as_free_spinning(generated):
-    wheel = generated.printed["wheel_right"]
+    wheel = assembly._hub(generated, "wheel_right")          # bought coupler or printed wheel
     axis_z = generated.facts["axis_z"]
     lo, hi = kernel.bbox(wheel)
     bore = kernel.cylinder((lo[0] - 1, 0, axis_z), (1, 0, 0), 2.6, 12)

@@ -42,6 +42,16 @@ def cases() -> dict[str, dict]:
         if entry["id"] == "maker-reflect-130181":
             entry["count"] = 2
     found["base_other_parts"] = other
+
+    def counted(**counts):
+        request = copy.deepcopy(base)
+        for entry in request["components"]:
+            entry["count"] = counts.get(entry["id"].replace("-", "_"), entry["count"])
+        return request
+
+    found["base_two_casters"] = counted(misumi_bchljj8=2)
+    found["base_no_adc"] = counted(adafruit_ads7128=0)
+    found["base_no_breadboard"] = counted(likenny_breadboard_170=0)
     for kind in ARMS:
         found[f"arm_{kind}"] = example(f"arm_{kind}_sg90")
     combined = example("wro_with_gripper")
