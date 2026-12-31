@@ -42,3 +42,6 @@ Read `docs/T00-4_DESIGN_QUALITY.md` and `docs/T00-4_OWNER_ANSWERS.md` before con
 
 ## 最新寸法正本
 `docs/COMPONENT_DIMENSION_REGISTER.md` を最優先で読み、旧寸法記録と矛盾する場合は本書を優先。既提供値の再質問禁止。質問待ちで停止しない。
+
+## T00-5 最新改修指示
+`docs/T00-5_PERFORMANCE_AND_QUALITY.md` を読み、テスト高速化を先行してT00-4の残課題を継続する。検査精度・実機承認基準は維持。
