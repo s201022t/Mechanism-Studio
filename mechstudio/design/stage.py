@@ -153,7 +153,7 @@ def horn_hub(part, horn, yb, start_y, max_radius, face_w, rules):
 
 def build(servo_id: str, servo_body: tuple, offset: float, horn: dict | None, params, rules: dict,
           pinion, rack, stroke: float, root: float, bottom: float, face_w: float, kind: str = "rack",
-          reach: float = 0.0, drop: float = 0.0, jaw: tuple = (PAD_LENGTH, 0.0)) -> dict:
+          reach: float = 0.0, drop: float = 0.0, jaw: tuple = (PAD_LENGTH, 0.0), upright: dict | None = None) -> dict:
     lx, ly, height = servo_body
     clear, wall = rules["guide_clearance"], rules["guide_wall"]
     half = face_w / 2
@@ -215,7 +215,9 @@ def build(servo_id: str, servo_body: tuple, offset: float, horn: dict | None, pa
     cuts = [kernel.box(-pier, -outer + 0.01, plate_bottom - 1, pier, outer - 0.01, plate_top + 0.005)]
     cuts += cradle.cuts
     mounts = [(x, y) for x in (plate_x0 + PITCH / 2, plate_x1 - PITCH / 2) for y in (front_y, back_y)]
-    cuts += [kernel.cylinder((x, y, plate_bottom - 1), (0, 0, 1), through, PLATE_T + 2) for x, y in mounts]
+    # stood on end by the pick mechanism, the screws come from behind and take hold in this plate
+    hole = pilot if upright else through
+    cuts += [kernel.cylinder((x, y, plate_bottom - 1), (0, 0, 1), hole, PLATE_T + 2) for x, y in mounts]
     posts_top = None
     if kind == "gripper":                  # posts that carry the upper guide
         posts_top = -floor_bottom
@@ -270,7 +272,12 @@ def build(servo_id: str, servo_body: tuple, offset: float, horn: dict | None, pa
             x0, x1 = sorted((side * face, side * (face + PAD_T)))
             if extra > 0:
                 added.append(kernel.box(x0, tip, low, x1, tip + extra + 0.01, PAD_HALF_Z))
-            if rib > 0:
+            if upright:          # stood on end by the pick mechanism: a deep face, ribs along the jaw
+                hz = upright["half_z"]
+                added.append(kernel.box(x0, tip, -hz, x1, back, hz))
+                r0, r1 = sorted((side * (face - rib), side * (face + 0.01)))
+                added += [kernel.box(r0, tip, c - RIB_WIDTH / 2, r1, back, c + RIB_WIDTH / 2) for c in upright["at"]]
+            elif rib > 0:
                 r0, r1 = sorted((side * (face - rib), side * (face + 0.01)))
                 added += [kernel.box(r0, y, low, r1, y + RIB_WIDTH, PAD_HALF_Z) for y in (tip, back - RIB_WIDTH)]
             if added:

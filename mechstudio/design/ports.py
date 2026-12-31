@@ -47,7 +47,11 @@ def place(design, instance, name: str) -> Port | None:
     lo, hi = kernel.bbox(instance.shape)
     u, v, w = spec["at"]
     normal = FACES[spec["face"]]
-    if instance.role == "motor":
+    if "frame" in instance.pose:                 # a part set in a mechanism at an angle of its own
+        origin, ex, ey, ez = instance.pose["frame"]
+        point = tuple(origin[i] + u * ex[i] + v * ey[i] + w * ez[i] for i in range(3))
+        normal = tuple(normal[0] * ex[i] + normal[1] * ey[i] + normal[2] * ez[i] for i in range(3))
+    elif instance.role == "motor":
         way = instance.pose["direction"][0]
         axis_z = instance.pose["face"][2]
         # the back of the can is the end away from the shaft; x grows toward the shaft

@@ -7,10 +7,11 @@ the plate and handed to the base checks as part of the robot.
 from __future__ import annotations
 
 import json
+import math
 from functools import lru_cache
 
 from ..cad import kernel
-from . import animation, arm, link
+from . import animation, arm, link, pick
 from .fixtures import Fastener, standard_length
 from .params import DesignError
 
@@ -38,7 +39,7 @@ class Unit:
                               "missing_input", [f"{wanted.get('servo')}.shaft_offset"])
         self.built, self.request = built, wanted
         self.kind = wanted.get("mechanism", "rack")
-        self.lift = self.kind == "lift"
+        self.lift = self.kind in ("lift", "pick")      # both swing fore and aft about a pivot
         # the working side faces +y: a rack or carriage travels fore and aft unless asked to work sideways
         forward = wanted.get("direction", "forward")
         if forward not in ("forward", "side"):
@@ -50,9 +51,10 @@ class Unit:
         self.holes = holes
         self.bottom = built.facts["plate_bottom"]
         # footprint of everything that stands still, turned to the mounted direction
-        static = [s for n, s in self.stage["printed"].items()
-                  if n != "pinion" and n not in getattr(built, "movers", {"crank", "upper_link", "coupler", "tray"})]
-        static += [i.shape for i in built.instances]
+        moving = {"crank", "upper_link", "coupler", "tray"} | set(getattr(built, "movers", ()))
+        moving |= set(built.facts.get("pick", {}).get("carried", ())) | {"pinion"}
+        static = [s for n, s in self.stage["printed"].items() if n not in moving]
+        static += [i.shape for i in built.instances if not i.key.endswith(":gripper")]
         boxes = [kernel.bbox(kernel.rotate(s, (0, 0, 0), (0, 0, 1), self.turn)) for s in static]
         self.plate = (min(b[0][0] for b in boxes), min(b[0][1] for b in boxes),
                       max(b[1][0] for b in boxes), max(b[1][1] for b in boxes))
@@ -64,8 +66,14 @@ class Unit:
         return {90: (-y, x), 180: (-x, -y), 270: (y, -x)}[self.turn]
 
     def reaching(self, request: dict, library: dict, centre_y: float, front_y: float,
-                 plate_top: float, ground_clearance: float) -> "Unit":
+                 plate_top: float, ground_clearance: float, plate_surface: float | None = None) -> "Unit":
         """The same arm, lengthened so that its working end passes the front of the base."""
+        if self.kind == "pick":                     # the fingers hang down to where the object stands
+            wanted = dict(request["arm"])
+            wanted.setdefault("floor_below_mm", round(plate_top, 2))
+            if plate_surface is not None:          # the gripper hangs ahead of the plate, just above its level
+                wanted.setdefault("keep_above_mm", round(plate_surface + 2.0, 2))
+            return Unit({**request, "arm": wanted}, library, check=True)
         if self.lift:
             return Unit(request, library, check=True)
         facts = self.built.facts
@@ -88,6 +96,16 @@ class Unit:
     def poses(self):
         """(name, shape) of the moving parts at samples over the whole travel."""
         printed = self.stage["printed"]
+        if self.kind == "pick":
+            swing = self.stage["facts"]["swing_deg"]
+            moving = pick.fingers(self.built)
+            for closed in (0.0, self.built.facts["pick"]["travel"]):
+                for i, (_, moved) in enumerate(pick.poses(self.built, swing, SAMPLES, closed)):
+                    for name, shape in moved.items():
+                        if closed and name not in moving:
+                            continue              # already given: closing the jaws does not move it
+                        yield f"motion:{name}:{i}:{closed > 0:d}", shape
+            return
         if self.lift:
             swing = self.stage["facts"]["swing_deg"]
             for i, (_, moved) in enumerate(link.poses(self.built, swing, SAMPLES)):
@@ -123,8 +141,12 @@ class Unit:
             design.printed[f"arm_{name}"] = move(shape)
             design.part_info[f"arm_{name}"] = {"stage": STAGE, "removal": ((0, 0, 80),)}
         for inst in self.built.instances:
+            pose = {"turn": self.turn}
+            if "frame" in inst.pose:
+                origin, *axes = inst.pose["frame"]
+                pose = {"frame": [point(origin)] + [(*self._turned(a[0], a[1]), a[2]) for a in axes]}
             design.instances.append(Instance(inst.key, inst.component_id, inst.role, move(inst.shape),
-                                             {"turn": self.turn}, inst.color, stage=STAGE,
+                                             pose, inst.color, stage=STAGE,
                                              removal=((0, 0, 80),), fixing=inst.fixing))
         for screw in self.built.fasteners:
             direction = self._turned(*screw.direction[:2]) + (screw.direction[2],)
@@ -150,4 +172,22 @@ class Unit:
                                       dy - f["jaw_front_y"])),
                 "z_low": dz + f["jaw_low_z"], "half_open": f["jaw_half_open"],
                 "stroke": self.stage["facts"]["used_stroke_mm"], "rib": f["jaw_rib"]}
+        if self.kind == "pick":
+            f = self.built.facts
+            info, length = f["pick"], f["link_length"]
+            s = math.radians(info["swing_deg"])
+
+            def turned(v):                          # a direction, not a position
+                u, w = self._turned(v[0], v[1])
+                return [u, w, v[2]]
+
+            raised = []
+            for i in range(9):
+                a = -s + 2 * s * i / 8
+                raised.append(turned((length * (math.cos(a) - math.cos(s)), 0.0, length * (math.sin(a) + math.sin(s)))))
+            design.facts["arm"]["pick"] = {
+                "object_at": list(point(info["object_at"])), "low": turned(info["low_shift"]), "raised": raised,
+                "travel": info["travel"], "carried": [f"arm_{n}" for n in info["carried"]],
+                "screws": [f"arm_{n}" for n in info["riders"]], "servo": self.built.instances[-1].key,
+                "close": {f"arm_{n}": turned((0.0, way, 0.0)) for n, way in info["ways"].items()}}
         design.params.used.update(self.stage["params"].used)

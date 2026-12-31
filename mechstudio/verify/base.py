@@ -86,7 +86,7 @@ def _check_mounted_arm(design: Design, report: Report, everything) -> None:
 def _check_reach(design: Design, report: Report, everything) -> None:
     """How far the working end gets ahead of the robot, measured on the moving solids."""
     info = design.facts.get("arm")
-    if not info or info["mechanism"] == "lift":
+    if not info or info["mechanism"] in ("lift", "pick"):       # the pick check places the object itself
         return
     ends = {"gripper": ("finger",), "rack": ("rack",), "slider": ("carriage",)}[info["mechanism"]]
     tips = [kernel.bbox(s)[1][1] for n, s in design.motion if n.split(":")[1].startswith(ends)]
@@ -102,6 +102,9 @@ def _check_reach(design: Design, report: Report, everything) -> None:
 def _check_grasp(design: Design, report: Report, everything) -> None:
     """Approach, close on, and release a box standing on the floor in front of the robot."""
     info = design.facts.get("arm") or {}
+    if info.get("pick"):
+        _check_pick(design, report, everything, info)
+        return
     jaw = info.get("jaw")
     if not jaw:
         return
@@ -162,6 +165,65 @@ def _check_grasp(design: Design, report: Report, everything) -> None:
                    "指のリブが前後1.5 mmの移動を止める。傾き・持上げ・走行の振動は未検査" if blocked
                    else "平らな面で挟むため前後は摩擦だけで保持する。実機確認が必要", critical=False)
     report.add("arm_grip_force", "把持力と対象の保持", Status.UNKNOWN, "サーボトルク、指の剛性、摩擦が未登録")
+
+
+def _check_pick(design: Design, report: Report, everything, info: dict) -> None:
+    """Drive up to the object, close, raise it, set it down, open and drive away, on the whole robot."""
+    from ..design.pick import object_solid            # only the shape of the object
+
+    target, pick = info.get("object"), info["pick"]
+    if not target:
+        report.add("arm_grasp", "対象物の取得・持上げ・解放", Status.UNKNOWN, "つかむ対象の寸法(arm.object)が未指定")
+        return
+    at = pick["object_at"]
+    moving = set(pick["carried"]) | set(pick["screws"]) | {pick["servo"]}
+    shapes = {name: shape for name, shape, *_ in everything.items if not name.startswith("motion:")}
+    fixed = {n: s for n, s in shapes.items() if n not in moving}
+    low = {n: kernel.translate(s, pick["low"]) for n, s in shapes.items() if n in moving}
+
+    def stands(dx=0.0, dy=0.0, dz=0.0):
+        return object_solid(target, (at[0] + dx, at[1] + dy, at[2]), lifted=dz, axis="y")
+
+    def first_hit(body, parts):
+        return next((n for n, s in parts.items() if kernel.interference_volume(body, s) > VOLUME_EPS), None)
+
+    problems = []
+    if abs(at[2]) > 0.1:
+        problems.append(f"対象が置かれる高さが床と {at[2]:.1f} mm ずれている")
+    far = float(target.get("depth_mm", target["width_mm"])) + 25.0
+    for distance in (far, 30.0, 18.0, 10.0, 5.0, 2.0, 0.0):         # the robot drives up to it, and away
+        hit = first_hit(stands(dy=distance), {**fixed, **low})
+        if hit:
+            problems.append(f"接近または離脱で {hit} に当たる(手前 {distance:g} mm)")
+            break
+    jaws = []
+    for name in ("arm_finger_lower", "arm_finger_upper"):
+        way = pick["close"][name]
+        jaw = kernel.translate(low[name], tuple(c * pick["travel"] for c in way))
+        jaws.append((name, way, jaw))
+        if kernel.interference_volume(jaw, stands()) > 0.5:
+            problems.append(f"{name} が閉じると対象に食い込む")
+        if kernel.interference_volume(kernel.translate(jaw, tuple(c * 0.4 for c in way)), stands()) <= 1e-4:
+            problems.append(f"{name} が閉じても対象に触れない")
+    top = [0.0, 0.0, 0.0]
+    for shift in pick["raised"]:
+        hit = first_hit(stands(*shift), fixed)
+        if hit:
+            problems.append(f"持ち上げ中に対象が {hit} に当たる")
+            break
+        top = shift
+    report.add("arm_grasp", "対象物へ接近し、挟み、持ち上げ、下ろして開き、離れる形状上の成立", not problems,
+               "; ".join(problems) or "刻み点のみの検査。下ろすときは持ち上げの逆の経路",
+               measured={"object": [target.get("width_mm"), target.get("depth_mm"), target.get("height_mm")],
+                         "jaw_travel": round(pick["travel"], 2), "raised_mm": round(top[2], 2)})
+    if not problems:
+        held = all(any(kernel.interference_volume(jaw, stands(dy=d)) > 1e-4 for _, _, jaw in jaws)
+                   for d in (-1.5, 1.5))
+        report.add("arm_carry", "運搬中に対象が前後にも形で止まる", True if held else Status.UNKNOWN,
+                   "指の縦リブが前後1.5 mmの移動を止める。上下は摩擦だけ" if held else "摩擦だけで保持する",
+                   critical=False)
+    report.add("arm_grip_force", "把持力と対象の保持", Status.UNKNOWN,
+               "持ち上げた対象は指の摩擦だけで支える。サーボトルク、指の剛性、摩擦が未登録")
 
 
 def verify(design: Design) -> Report:

@@ -58,6 +58,8 @@ def assembly_steps(design) -> list[str]:
 def assembly_manual(design, title: str) -> str:
     lines = [f"# 組立手順: {title}", "",
              "順番は組立経路の検査(差し込み経路と工具空間)に使ったものと同じです。実機での確認はしていません。", ""]
+    lines += ["STL・3MFは、宙に浮く面が少なくなる向きへ回して出力します(baseの板はそのまま)。STEPは組付け位置のままです。"
+              "実際の造形可否とサポートの要否はスライサーと試し刷りで確認してください。", ""]
     if any(screw.bench for screw in design.fasteners):
         lines += ["アームは単体で組み立ててから、本体へ載せます。アーム内部のネジは下の一覧に含みません。", ""]
     lines += [f"{number}. {text}" for number, text in enumerate(assembly_steps(design), start=1)]

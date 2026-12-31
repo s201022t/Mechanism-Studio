@@ -63,19 +63,25 @@ export function initTools({ THREE, renderer, scene, camera, controls, model, can
       const motion = mesh.userData.motion;
       if (!motion) continue;
       mesh.quaternion.identity();
-      if (motion.slide) {
-        mesh.position.fromArray(motion.slide).multiplyScalar(t);
-      } else {
-        const spec = motion.turn ?? motion.orbit;
-        const angle = spec.from + (spec.to - spec.from) * t;
+      mesh.position.set(0, 0, 0);
+      // a part may move in steps, each in its own share of the cycle (close, then raise)
+      for (const step of motion.steps ?? [motion]) {
+        const [from, to] = step.window ?? [0, 1];
+        const u = Math.min(1, Math.max(0, (t - from) / (to - from)));
+        if (step.slide) {
+          mesh.position.addScaledVector(new THREE.Vector3().fromArray(step.slide), u);
+          continue;
+        }
+        const spec = step.turn ?? step.orbit;
+        const angle = spec.from + (spec.to - spec.from) * u;
         turn.setFromAxisAngle(new THREE.Vector3().fromArray(spec.axis), angle);
-        if (motion.turn) {
+        if (step.turn) {
           const centre = new THREE.Vector3().fromArray(spec.centre);
-          mesh.quaternion.copy(turn);
-          mesh.position.copy(centre).sub(centre.clone().applyQuaternion(turn));
+          mesh.quaternion.premultiply(turn);
+          mesh.position.add(centre.clone().sub(centre.clone().applyQuaternion(turn)));
         } else {
           const arm = new THREE.Vector3().fromArray(spec.arm);
-          mesh.position.copy(arm.clone().applyQuaternion(turn)).sub(arm);
+          mesh.position.add(arm.clone().applyQuaternion(turn).sub(arm));
         }
       }
       mesh.updateMatrixWorld();

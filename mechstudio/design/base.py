@@ -596,7 +596,7 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
         return {"length": overall, "extra_parts": extra, "balanced": balanced}
     if unit:                # now that the front edge is known, lengthen the arm to work beyond it
         unit = unit.reaching(request, library, arm_at[1], y_front, plate_top + arm_rise,
-                             r["min_ground_clearance"])
+                             r["min_ground_clearance"], plate_top)
 
     design = Design(request, p, dict(layout))
     keepout: list[tuple] = []

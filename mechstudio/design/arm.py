@@ -227,7 +227,7 @@ def from_object(request: dict) -> dict:
         closed = stage.closed_gap(rib)
         request["stroke_mm"] = max(MIN_AUTO_STROKE,
                                    math.ceil((target["width_mm"] + JAW_CLEARANCE + 2 * rib - closed) / 2))
-    if request.get("mechanism") == "lift" and request.get("load_n") is None and "mass_g" in target:
+    if request.get("mechanism") in ("lift", "pick") and request.get("load_n") is None and "mass_g" in target:
         request["load_n"] = round(target["mass_g"] * 9.81 / 1000, 2)
     return request
 
@@ -239,6 +239,9 @@ def generate(request: dict, library: dict, check: bool = True) -> dict:
     before its final dimensions are known; such a result carries no verification.
     """
     request = from_object(request)
+    if request.get("mechanism") == "pick":
+        from . import pick                     # it is built from the gripper and the lift of this module
+        return pick.generate(request, library, check)
     if request.get("mechanism") == "lift":
         return generate_lift(request, library, check)
     p, rules = make_rules_only(request, library, ARM_RULES)
@@ -274,7 +277,7 @@ def generate(request: dict, library: dict, check: bool = True) -> dict:
     used_stroke = min(stroke, travel)
     kind = request.get("mechanism", "rack")
     if kind not in ("rack", "slider", "gripper"):
-        raise DesignError("mechanism must be 'rack', 'slider', 'gripper' or 'lift'", "missing_input", ["mechanism"])
+        raise DesignError("mechanism must be 'rack', 'slider', 'gripper', 'lift' or 'pick'", "missing_input", ["mechanism"])
     if kind == "gripper" and teeth % 2:
         raise DesignError("a gripper needs an even number of teeth so both racks mesh", "no_solution")
     reach_mm, drop_mm = request.get("reach_mm", 0.0), request.get("jaw_drop_mm", 0.0)
@@ -329,6 +332,7 @@ def generate(request: dict, library: dict, check: bool = True) -> dict:
     shaft = p.value(servo, "shaft_offset")
     offset = None if shaft is None else shaft.value
     built = None
+    upright = request.get("upright_jaw")        # set by the pick mechanism, which stands the gripper on end
     if offset is None:
         report.add("servo_mount", "サーボの固定", Status.UNKNOWN,
                    "出力軸の位置(本体中心からのずれ shaft_offset)が未登録のため、固定台を作っていません")
@@ -339,7 +343,9 @@ def generate(request: dict, library: dict, check: bool = True) -> dict:
     else:
         built = stage.build(servo, tuple(body), offset, request.get("horn"), p, rules, pinion, rack,
                             used_stroke, root, bottom, face_w, kind,
-                            reach_mm if kind == "gripper" else 0.0, drop_mm, jaw_profile(request.get("object")))
+                            reach_mm if kind == "gripper" else 0.0, drop_mm,
+                            (upright["length"], upright["rib"]) if upright else jaw_profile(request.get("object")),
+                            upright)
         printed = built.printed
         components = {"servo": built.instances[0].shape}
 

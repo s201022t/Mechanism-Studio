@@ -13,6 +13,7 @@ from ..core.verification import Report, Status
 from ..design import ports, wiring
 
 TOUCH = 0.5          # mm^3 of overlap that counts as a collision
+SLACK_ZONE = 40.0    # mm of a moving part's lead that moves along with it
 
 
 def bend_radius(points, window=3.0) -> float:
@@ -87,16 +88,26 @@ def check_routes(design, report: Report, everything) -> None:
         confidences.update((start.confidence, end.confidence))
         lengths[name] = wire["length"]
         radius = wire["diameter"] / 2
+        # A lead on a part that itself moves travels with it: near that plug the positions the
+        # moving mechanism sweeps are no obstacle. The mechanism reports the slack as unverified.
+        moving = "frame" in source.pose
         for label, port in (("plug", start), ("plug", end)):
             centre, size = port.connector
             box = kernel.box(*(centre[i] - size[i] / 2 + 0.05 for i in range(3)),
                              *(centre[i] + size[i] / 2 - 0.05 for i in range(3)))
             owner = port.instance
-            hit = everything.hit(box, TOUCH, lambda n, s, o=owner: n != o and not n.startswith("tire:"))
+            swept = ("tire:", "motion:") if moving and owner == source.key else ("tire:",)
+            hit = everything.hit(box, TOUCH, lambda n, s, o=owner: n != o and not n.startswith(swept))
             if hit:
                 collisions.append(f"{name}: コネクタ <- {hit}")
+        travelled = 0.0
         for piece in _segments(wiring.resample(points, 6.0) if len(points) > 3 else points, radius):
-            hit = everything.hit(piece, TOUCH, lambda n, s: not n.startswith(("tire:", "wheel_left", "wheel_right")))
+            lo, hi = kernel.bbox(piece)
+            travelled += max(hi[i] - lo[i] for i in range(3))
+            skipped = ("tire:", "wheel_left", "wheel_right")
+            if moving and travelled <= SLACK_ZONE:
+                skipped += ("motion:",)
+            hit = everything.hit(piece, TOUCH, lambda n, s, k=skipped: not n.startswith(k))
             if hit is None and any(kernel.interference_volume(piece, r) > TOUCH for r in rotating):
                 hit = "回転するタイヤ"
             if hit:

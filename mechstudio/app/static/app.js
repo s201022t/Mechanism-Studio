@@ -222,16 +222,18 @@ function renderForm() {
   }
   if (request.arm) {                       // the mechanism mounted on this base
     const arm = request.arm;
-    const kind = el('select', {}, ...[['gripper', 'グリッパー'], ['slider', 'スライダー'], ['rack', 'ラック伸縮'], ['lift', '昇降リンク']]
+    const kind = el('select', {}, ...[['gripper', 'グリッパー'], ['slider', 'スライダー'], ['rack', 'ラック伸縮'], ['lift', '昇降リンク'], ['pick', '掴んで持ち上げる(サーボ2個)']]
       .map(([v, t]) => el('option', { value: v, textContent: t })));
     kind.value = arm.mechanism;
     kind.onchange = () => {
       arm.mechanism = kind.value;
-      if (kind.value === 'lift') { arm.lift_mm ??= 40; } else { arm.stroke_mm ??= 20; }
+      if (kind.value === 'lift') arm.lift_mm ??= 40;
+      else if (kind.value === 'pick') { arm.lift_mm ??= 30; delete arm.stroke_mm; arm.object ??= { width_mm: 20, depth_mm: 20, height_mm: 30 }; }
+      else arm.stroke_mm ??= 20;
       renderForm();
     };
     rows.push(el('label', { className: 'row' }, el('span', { textContent: 'アーム' }), kind));
-    const travel = arm.mechanism === 'lift' ? 'lift_mm' : 'stroke_mm';
+    const travel = ['lift', 'pick'].includes(arm.mechanism) ? 'lift_mm' : 'stroke_mm';
     for (const key of [travel, 'load_n']) {
       const input = numberInput(arm[key], (v) => { if (v === undefined) delete arm[key]; else arm[key] = v; });
       if (key === 'stroke_mm' && arm.mechanism === 'gripper') input.placeholder = '対象物から自動';
@@ -239,7 +241,7 @@ function renderForm() {
     }
     rows.push(...objectRows(arm));
   }
-  if (request.kind === 'arm' && ['gripper', 'lift'].includes(request.mechanism)) rows.push(...objectRows(request));
+  if (request.kind === 'arm' && ['gripper', 'lift', 'pick'].includes(request.mechanism)) rows.push(...objectRows(request));
   $('conditions').replaceChildren(...rows);
   renderOverrides();
 }

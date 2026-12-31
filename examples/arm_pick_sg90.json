@@ -1,0 +1,22 @@
+{
+  "name": "SG90 掴んで持ち上げるグリッパー",
+  "kind": "arm",
+  "servo": "sg90-yffsfdc",
+  "load_n": 1.0,
+  "horn": {
+    "length": 16,
+    "width": 5,
+    "thickness": 2,
+    "height": 5
+  },
+  "overrides": {
+    "sg90-yffsfdc.shaft_offset": 5
+  },
+  "mechanism": "pick",
+  "lift_mm": 30,
+  "object": {
+    "width_mm": 20,
+    "depth_mm": 20,
+    "height_mm": 30
+  }
+}

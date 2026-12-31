@@ -107,6 +107,7 @@
  "tests/test_library.py::test_invalid_part_is_not_written[bad4]": 0.0,
  "tests/test_library.py::test_shipped_part_cannot_be_deleted": 0.0,
  "tests/test_library.py::test_step_import_reads_outline_and_hole_pattern": 0.1,
+ "tests/test_pick.py::test_on_the_robot_it_passes_and_the_check_sees_jaws_that_miss": 130.0,
  "tests/test_t004.py::test_bought_wheels_need_no_printed_coupler": 29.6,
  "tests/test_t004.py::test_export_carries_an_evaluation_set_with_nothing_marked_done": 42.2,
  "tests/test_t004.py::test_failed_candidates_are_never_offered": 44.6,

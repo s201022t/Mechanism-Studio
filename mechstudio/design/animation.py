@@ -15,6 +15,8 @@ def of(stage: dict) -> dict:
     built = stage.get("design")
     if built is None:
         return {}
+    if "animation" in stage:                       # a mechanism that describes its own motion
+        return stage["animation"]
     facts = stage["facts"]
     y = (0.0, 1.0, 0.0)
     if "swing_deg" in facts:
@@ -37,16 +39,18 @@ def placed(moves: dict, turn: int, offset: tuple, prefix: str) -> dict:
     def rotate(v):
         return [-v[1], v[0], v[2]] if turn == 90 else [-v[0], -v[1], v[2]]
 
-    result = {}
-    for name, move in moves.items():
+    def one(move):
+        if "steps" in move:                        # several motions one after another
+            return {"steps": [dict(one({k: v for k, v in step.items() if k != "window"}), window=step["window"])
+                              for step in move["steps"]]}
         (kind, spec), = move.items()
         if kind == "slide":
-            result[prefix + name] = {"slide": rotate(spec)}
-            continue
+            return {"slide": rotate(spec)}
         spec = dict(spec, axis=rotate(spec["axis"]))
         if kind == "turn":
             spec["centre"] = [c + o for c, o in zip(rotate(spec["centre"]), offset)]
         else:
             spec["arm"] = rotate(spec["arm"])
-        result[prefix + name] = {kind: spec}
-    return result
+        return {kind: spec}
+
+    return {prefix + name: one(move) for name, move in moves.items()}

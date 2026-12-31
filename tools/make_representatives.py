@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT))
 from mechstudio.jobs.runner import run_job  # noqa: E402
 
 OUT = ROOT / "out" / "representative"
-ARMS = ("rack", "slider", "gripper", "lift")
+ARMS = ("rack", "slider", "gripper", "lift", "pick")
 
 
 def example(name: str) -> dict:
@@ -59,8 +59,11 @@ def cases() -> dict[str, dict]:
         request = copy.deepcopy(combined)
         arm = request["arm"]
         arm["mechanism"] = kind
-        if kind != "gripper":
+        if kind not in ("gripper", "pick"):
             arm.pop("object", None)
+        if kind == "pick":
+            arm.pop("stroke_mm", None)
+            arm["lift_mm"] = example("arm_pick_sg90")["lift_mm"]
         if kind == "lift":
             arm.pop("stroke_mm", None)
             arm.setdefault("lift_mm", example("arm_lift_sg90")["lift_mm"])

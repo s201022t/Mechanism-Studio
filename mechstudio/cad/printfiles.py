@@ -7,6 +7,7 @@ the solid they came from.
 """
 from __future__ import annotations
 
+import math
 import struct
 import zipfile
 from xml.etree import ElementTree
@@ -42,6 +43,44 @@ def welded(shape, tolerance: float = 0.05) -> tuple[list, list]:
         if a != b and b != c and a != c:
             triangles.append((a, b, c))
     return vertices, triangles
+
+
+# print orientations tried: the part's own, and each of the other five faces turned down
+TURNS = {None: None, ((1, 0, 0), 180): lambda p: (p[0], -p[1], -p[2]),
+         ((1, 0, 0), 90): lambda p: (p[0], -p[2], p[1]), ((1, 0, 0), -90): lambda p: (p[0], p[2], -p[1]),
+         ((0, 1, 0), 90): lambda p: (p[2], p[1], -p[0]), ((0, 1, 0), -90): lambda p: (-p[2], p[1], p[0])}
+
+
+def overhang(vertices, triangles) -> tuple[float, float]:
+    """(area facing down steeper than 45 degrees above the bed in mm^2, height in mm)."""
+    bottom = min(p[2] for p in vertices)
+    area = 0.0
+    for a, b, c in triangles:
+        p, q, r = vertices[a], vertices[b], vertices[c]
+        u = [q[i] - p[i] for i in range(3)]
+        w = [r[i] - p[i] for i in range(3)]
+        n = (u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0])
+        length = math.sqrt(sum(x * x for x in n))
+        if length and n[2] / length < -0.72 and max(p[2], q[2], r[2]) > bottom + 0.05:
+            area += length / 2
+    return area, max(p[2] for p in vertices) - bottom
+
+
+def print_orientation(shape) -> tuple:
+    """(turned shape, (axis, degrees) or None, overhang mm^2): the face to put on the bed.
+
+    The part's own orientation is kept unless another clearly leaves less hanging in
+    the air. This reduces supports; whether the part prints is for the slicer and a
+    real print to say.
+    """
+    vertices, triangles = welded(shape)
+    found = {}
+    for turn, move in TURNS.items():
+        found[turn] = overhang(vertices if move is None else [move(v) for v in vertices], triangles)
+    best = min(found, key=lambda t: (round(found[t][0]), found[t][1]))
+    if best is None or found[best][0] > found[None][0] * 0.7 - 20:
+        return shape, None, round(found[None][0])
+    return kernel.rotate(shape, (0, 0, 0), best[0], best[1]), best, round(found[best][0])
 
 
 def write_3mf(parts: dict, path) -> None:

@@ -116,21 +116,37 @@ def remove_previous_export(out) -> None:
             (out / name).unlink(missing_ok=True)
 
 
+def oriented(printed: dict) -> tuple[dict, dict]:
+    """The parts turned for printing. The base plates are designed to print as they stand."""
+    shapes, turns = {}, {}
+    for name, shape in printed.items():
+        if name.startswith("base_"):
+            shapes[name] = shape
+            continue
+        shapes[name], turn, area = printfiles.print_orientation(shape)
+        turns[name] = {"print_turn": None if turn is None else {"axis": turn[0], "degrees": turn[1]},
+                       "overhang_mm2": area}
+    return shapes, turns
+
+
 def export(design: base.Design, result: dict, directory) -> list[str]:
     """STEP and STL of printed parts only, plus BOM and verification report."""
     out = Path(directory)
     out.mkdir(parents=True, exist_ok=True)
     remove_previous_export(out)
     written = []
+    printed, turns = oriented(design.printed)
     for name, shape in design.printed.items():
-        kernel.write_step(shape, out / f"{name}.step")
-        kernel.write_stl(shape, out / f"{name}.stl")
+        kernel.write_step(shape, out / f"{name}.step")        # STEP stays where the part is assembled
+        kernel.write_stl(printed[name], out / f"{name}.stl")  # STL and 3MF as they go on the bed
         written += [f"{name}.step", f"{name}.stl"]
-    printfiles.write_3mf(design.printed, out / "plate.3mf")
+    printfiles.write_3mf(printed, out / "plate.3mf")
     (out / "assembly.md").write_text(manual.assembly_manual(design, design.request.get("name", "")), encoding="utf-8")
     written += ["plate.3mf", "assembly.md"]
-    (out / "export_check.json").write_text(json.dumps(check_export(design.printed, out), ensure_ascii=False, indent=1),
-                                           encoding="utf-8")
+    checked = check_export(design.printed, out)
+    for name, entry in turns.items():
+        checked["parts"][name].update(entry)
+    (out / "export_check.json").write_text(json.dumps(checked, ensure_ascii=False, indent=1), encoding="utf-8")
     bom: dict[str, int] = {}
     for inst in design.instances:
         bom[inst.component_id] = bom.get(inst.component_id, 0) + 1
