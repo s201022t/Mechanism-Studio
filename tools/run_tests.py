@@ -108,8 +108,10 @@ def run(selected: list[str], jobs: int) -> int:
     logs.mkdir(exist_ok=True)
     waiting = units(selected, durations(), jobs)
     running: list[tuple] = []
-    measured: dict[str, float] = {}
     passed, failed, started = 0, [], time.perf_counter()
+    # only the call itself counts: a test charged with its module's fixture would look heavy, be run
+    # alone, build the fixture again there and so stay "heavy" for good
+    measured = {test: 0.0 for test in selected}
     number = 0
     while waiting or running:
         free = jobs - sum(u["weight"] for u, *_ in running)
@@ -134,7 +136,7 @@ def run(selected: list[str], jobs: int) -> int:
             text = log.read()
             log.close()
             for line in text.splitlines():
-                timing = re.match(r"([\d.]+)s \w+\s+(tests/\S.*?)\s*$", line)
+                timing = re.match(r"([\d.]+)s call\s+(tests/\S.*?)\s*$", line)
                 if timing:
                     measured[timing[2]] = round(measured.get(timing[2], 0) + float(timing[1]), 1)
             count = re.search(r"(\d+) passed", text)

@@ -41,5 +41,17 @@
 .\.venv\Scripts\python.exe -X utf8 tools\fingerprint.py out\perf\fp_after.json --compare out\perf\fp_before.json
 ```
 
+## 全配置の比較
+ある例の全配置を生成して検査し、変更前の結果と比べます。不合格なしの配置が失われると終了コード1になります。テストではないので、設計の形を変えたときに使います。
+```powershell
+.\.venv\Scripts\python.exe -X utf8 tools\sweep_layouts.py wro_two_wheel out\sweep\after.json --jobs 3 --compare out\sweep\before.json
+```
+
+## スライサーでの確認
+インストール済みの Bambu Studio で、フォルダ内の STL を1点ずつ A1 mini の設定でスライスし、成否・重量・時間・サポート・警告を記録します。印刷して確認した結果ではありません。
+```powershell
+.\.venv\Scripts\python.exe -X utf8 tools\slice_check.py out\representative\base_compact --out out\slicer\compact.json
+```
+
 ## 測定の注意
 このPC(i5-4670、4コア、RAM 7.9 GB)は他のアプリと共用で、空きメモリが少ないと経過時間が大きく揺れます。比較にはCPU時間も使ってください。

@@ -18,6 +18,7 @@ from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePoly
 from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.BRepClass3d import BRepClass3d_SolidClassifier
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet
 from OCP.BRepGProp import BRepGProp
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakePrism
@@ -29,7 +30,7 @@ from OCP.Interface import Interface_Static
 from OCP.Message import Message, Message_Printer
 from OCP.STEPControl import STEPControl_Reader, STEPControl_StepModelType, STEPControl_Writer
 from OCP.StlAPI import StlAPI_Writer
-from OCP.TopAbs import TopAbs_FACE, TopAbs_IN, TopAbs_REVERSED, TopAbs_SOLID
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_IN, TopAbs_REVERSED, TopAbs_SOLID
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Shape
@@ -241,6 +242,20 @@ def inside(shape: TopoDS_Shape, point: Vec) -> bool:
     return False
 
 
+_ENVELOPES: dict[int, tuple] = {}       # id -> (shape, a simpler shape that contains all of it)
+
+
+def enclose(shape: TopoDS_Shape, envelope: TopoDS_Shape) -> None:
+    """Record that ``shape`` lies wholly inside ``envelope``, which has far fewer faces.
+
+    A plate with pockets cut out of it lies inside the same plate without them:
+    whatever stays clear of the plain plate is clear of the pocketed one.
+    """
+    if len(_ENVELOPES) > 400:
+        _ENVELOPES.clear()
+    _ENVELOPES[id(shape)] = (shape, envelope)
+
+
 def interference_volume(a: TopoDS_Shape, b: TopoDS_Shape) -> float:
     """Volume shared by two solids; 0.0 when they only touch or are apart."""
     lo_a, hi_a = bbox(a)
@@ -253,6 +268,10 @@ def interference_volume(a: TopoDS_Shape, b: TopoDS_Shape) -> float:
         if not _face_in_box(outer, lo, hi):
             centre = tuple((lo[i] + hi[i]) / 2 for i in range(3))
             return volume(inner) if inside(outer, centre) else 0.0
+    for whole, other in ((a, b), (b, a)):
+        known = _ENVELOPES.get(id(whole))
+        if known is not None and known[0] is whole and interference_volume(known[1], other) == 0.0:
+            return 0.0
     shared = common(a, b)
     return sum(volume(s) for s in solids(shared))
 
@@ -321,6 +340,29 @@ def mesh(shape: TopoDS_Shape, tolerance: float = 0.15) -> dict:
                 b, c = c, b
             indices.extend((start + a - 1, start + b - 1, start + c - 1))
     return {"positions": positions, "indices": indices}
+
+
+def round_uprights(shape: TopoDS_Shape, radius: float) -> TopoDS_Shape:
+    """``shape`` with its vertical straight edges rounded, or unchanged if OCCT cannot."""
+    try:
+        maker = BRepFilletAPI_MakeFillet(shape)
+        explorer = TopExp_Explorer(shape, TopAbs_EDGE)
+        seen, count = set(), 0
+        while explorer.More():
+            edge = TopoDS.Edge_s(explorer.Current())
+            explorer.Next()
+            (x0, y0, z0), (x1, y1, z1) = bbox(edge)
+            key = (round(x0, 3), round(y0, 3), round(z0, 3))
+            if x1 - x0 < 1e-3 and y1 - y0 < 1e-3 and z1 - z0 > 1e-3 and key not in seen:
+                seen.add(key)
+                maker.Add(radius, edge)
+                count += 1
+        if not count:
+            return shape
+        result = maker.Shape()
+        return result if maker.IsDone() and is_valid(result) else shape
+    except Exception:           # short edges make some radii impossible
+        return shape
 
 
 def prism_xy(points: list[tuple[float, float]], z0: float, z1: float) -> TopoDS_Shape:

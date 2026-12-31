@@ -57,6 +57,35 @@ def depth_inside(polygon, x: float, y: float) -> float:
     return best
 
 
+def clip(polygon, window, distance: float = 0.0):
+    """The part of ``polygon`` at least ``distance`` inside the convex counter-clockwise ``window``."""
+    result = list(polygon)
+    for (ax, ay), (bx, by) in zip(window, window[1:] + window[:1]):
+        length = math.hypot(bx - ax, by - ay)
+        if length < 1e-9:
+            continue
+
+        def depth(point):
+            return ((bx - ax) * (point[1] - ay) - (by - ay) * (point[0] - ax)) / length - distance
+
+        clipped = []
+        for p, q in zip(result, result[1:] + result[:1]):
+            dp, dq = depth(p), depth(q)
+            if dp >= 0:
+                clipped.append(p)
+            if (dp < 0) != (dq < 0):
+                t = dp / (dp - dq)
+                clipped.append((p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])))
+        result = [p for p, q in zip(clipped, clipped[1:] + clipped[:1]) if math.dist(p, q) > 1e-6]
+        if len(result) < 3:
+            return []
+    return result
+
+
+def area(polygon) -> float:
+    return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(polygon, polygon[1:] + polygon[:1]))) / 2
+
+
 def bounds(polygon):
     xs, ys = [p[0] for p in polygon], [p[1] for p in polygon]
     return min(xs), min(ys), max(xs), max(ys)

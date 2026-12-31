@@ -12,6 +12,7 @@ import math
 from types import SimpleNamespace
 
 from ..cad import kernel
+from . import frame as lighten
 from .base import Instance
 from .fixtures import FIT, Fastener, standard_length
 
@@ -224,6 +225,8 @@ def build(servo_id: str, servo_body: tuple, offset: float, horn: dict | None, pa
             for y0, y1 in ((-outer - 0.01, -groove_half), (groove_half, outer + 0.01)):
                 add.append(kernel.box(a, y0, root - 0.01, b, y1, -root))
     frame = kernel.cut(kernel.fuse(add), cuts)
+    frame = lighten.mount_plate(frame, (plate_x0, front_y - PITCH / 2, plate_x1, back_y + PITCH / 2),
+                                plate_bottom, plate_top, add[1:] + cradle.cuts, mounts, rules)
 
     clamp, fasteners, servo = cradle.clamp, list(cradle.fasteners), cradle.instance
     fasteners.append(Fastener("rack:stop_screw", (stop_x, 0, floor_bottom), (0, 0, 1), stop_length, 1.5))

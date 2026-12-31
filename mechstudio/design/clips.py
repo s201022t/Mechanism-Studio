@@ -22,6 +22,7 @@ MAX_HEIGHT = 45.0       # taller posts are too flimsy to print
 TOOL_KEEP = 6.0
 TAB_T = 3.0             # thickness of a tab reaching out from a plate
 TAB_REACH = (6.0, 10.0, 14.0, 18.0, 22.0)
+PAD = 8.0               # half side of the footing that fills a pocket of the frame under a post
 
 
 def clip_solid(at, along, diameter: float, base_z: float):
@@ -41,6 +42,24 @@ def clip_solid(at, along, diameter: float, base_z: float):
     channel = kernel.cylinder((x - ALONG, y, z), (1, 0, 0), diameter / 2 + PLAY, 2 * ALONG)
     mouth = kernel.box(x - ALONG, y - diameter * MOUTH / 2, z, x + ALONG, y + diameter * MOUTH / 2, top + 1)
     return kernel.rotate(kernel.cut(post, [channel, mouth]), (x, y, 0), (0, 0, 1), angle)
+
+
+def _overlaps(shape, x0, y0, x1, y1) -> bool:
+    a, b = kernel.bbox(shape)
+    return a[0] < x1 and b[0] > x0 and a[1] < y1 and b[1] > y0
+
+
+def _pockets(design, boxes) -> dict:
+    """The frame pockets of each plate, shared out between the halves of a split one."""
+    voids = getattr(design, "voids", {})
+    result = {"controller_deck": voids.get("controller_deck", [])}
+    pieces = {n: b for n, b in boxes.items() if n.startswith("base_")}
+    for void in voids.get("base_plate", []):
+        (x0, y0, _), (x1, y1, _) = kernel.bbox(void)
+        holding = [n for n, (a, b) in pieces.items() if x0 < b[0] and x1 > a[0] and y0 < b[1] and y1 > a[1]]
+        if len(holding) == 1:            # one inside a half-lap is left open
+            result.setdefault(holding[0], []).append(void)
+    return result
 
 
 def place(design) -> None:
@@ -81,6 +100,21 @@ def place(design) -> None:
     added: dict[str, list] = {n: [] for n in (*plates, "controller_deck")}
     strict = design.request.get("symmetry") == "strict"      # then every post needs its twin
     boxes_of = {n: kernel.bbox(s) for n, s in design.printed.items() if n in added}
+    pockets = _pockets(design, boxes_of)
+
+    def footing(owner, lo, hi):
+        """What has to be put back into the pockets under a foot spanning lo..hi."""
+        x, y = (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2
+        rx, ry = max(PAD, (hi[0] - lo[0]) / 2), max(PAD, (hi[1] - lo[1]) / 2)
+        pieces = []
+        for void in pockets.get(owner, ()):
+            a, b = kernel.bbox(void)
+            if a[0] < x + rx and b[0] > x - rx and a[1] < y + ry and b[1] > y - ry:
+                part = kernel.common(void, kernel.box(x - rx, y - ry, a[2], x + rx, y + ry, b[2]))
+                za = a[2] + 0.5                       # pockets reach half a millimetre past each face
+                part = kernel.common(part, kernel.box(x - rx, y - ry, za, x + rx, y + ry, b[2] - 0.5))
+                pieces += kernel.solids(part)
+        return pieces
 
     def anchored(x0, y0, x1, y1, way, face, owners):
         """The plate that is solid under the whole rectangle, or None."""
@@ -89,19 +123,39 @@ def place(design) -> None:
         probes = [(x, y, (za + zb) / 2) for x in (x0 + 0.15, (x0 + x1) / 2, x1 - 0.15)
                   for y in (y0 + 0.15, (y0 + y1) / 2, y1 - 0.15)]
         foot = kernel.box(x0, y0, za, x1, y1, zb)
-        for name, shape in owners.items():
+        for name in owners:
             a, b = boxes_of[name]
-            if a[0] <= x0 and x1 <= b[0] and a[1] <= y0 and y1 <= b[1] \
-                    and all(kernel.inside(shape, p) for p in probes) \
-                    and kernel.interference_volume(foot, shape) >= kernel.volume(foot) - 0.01:
+            if not (a[0] <= x0 and x1 <= b[0] and a[1] <= y0 and y1 <= b[1]):
+                continue
+            # as the plate was before its pockets were cut: what a footing gives back counts
+            shapes = [design.printed[name]] + [v for v in pockets.get(name, ())
+                                               if _overlaps(v, x0, y0, x1, y1)]
+            if all(any(kernel.inside(s, p) for s in shapes) for p in probes) \
+                    and sum(kernel.interference_volume(foot, s) for s in shapes) >= kernel.volume(foot) - 0.01:
                 return name
         return None
 
-    def fits(post, way, rects, owner, upright):
+    printer = design.request.get("printer")
+    limits = [design.params.get(printer, f"build_{n}") for n in "xyz"] if printer else None
+
+    def printable(owner, post) -> bool:
+        """Whether the plate still fits the printer once the post stands out from it."""
+        if not limits:
+            return True
+        boxes = [kernel.bbox(s) for s in (design.printed[owner], post, *added[owner])]
+        first = boxes[0]
+        return all(max(b[1][i] for b in boxes) - min(b[0][i] for b in boxes)
+                   <= max(limits[i], first[1][i] - first[0][i]) + 1e-6 for i in range(3))
+
+    def in_the_way(upright, rects):
+        """Whether the post is where a part is or passes; a tab lies within the plate and cannot be."""
+        a0, a1 = kernel.bbox(upright)
+        return any(a0[0] < a[2] + 0.5 and a[0] - 0.5 < a1[0] and a0[1] < a[3] + 0.5 and a[1] - 0.5 < a1[1]
+                   and a0[2] < a[5] - 0.05 and a[4] + 0.05 < a1[2] for a in rects)
+
+    def fits(post, owner):
         lo, hi = kernel.bbox(post)
-        a0, a1 = kernel.bbox(upright)          # a tab lies within the plate: only the post can be in a part's way
-        if any(a0[0] < a[2] + 0.5 and a[0] - 0.5 < a1[0] and a0[1] < a[3] + 0.5 and a[1] - 0.5 < a1[1]
-               and a0[2] < a[5] - 0.05 and a[4] + 0.05 < a1[2] for a in rects):
+        if not printable(owner, post):
             return False
         if lo[2] < design.params.rules["min_ground_clearance"]:
             return False
@@ -129,11 +183,14 @@ def place(design) -> None:
             if any(math.hypot(point[0] - x, point[1] - y) < TOOL_KEEP for x, y in screws[way]):
                 continue
             post = clip_solid(point, along, diameter, face)
+            if in_the_way(post, rects):          # before any footing or tab is built for it
+                continue
             lo, hi = kernel.bbox(post)
             owner = anchored(lo[0] - 0.3, lo[1] - 0.3, hi[0] + 0.3, hi[1] + 0.3, way, face, owners)
             if owner:
-                if fits(post, way, rects, owner, post):
-                    return owner, post
+                solid = kernel.fuse([post, *footing(owner, lo, hi)])
+                if fits(solid, owner):
+                    return owner, solid
                 continue
             # beside the plate: a flat tab from the nearest solid part of its edge
             for reach in TAB_REACH:
@@ -145,8 +202,8 @@ def place(design) -> None:
                     za, zb = sorted((face, face - way * TAB_T))
                     tab = kernel.box(min(point[0], ax) - half, min(point[1], ay) - half, za,
                                      max(point[0], ax) + half, max(point[1], ay) + half, zb)
-                    solid = kernel.fuse([tab, post])
-                    if len(kernel.solids(solid)) == 1 and fits(solid, way, rects, owner, post):
+                    solid = kernel.fuse([tab, post, *footing(owner, (ax - half, ay - half), (ax + half, ay + half))])
+                    if len(kernel.solids(solid)) == 1 and fits(solid, owner):
                         return owner, solid
         return None
 
@@ -187,6 +244,7 @@ def place(design) -> None:
             design.clips.append({"wire": name, "at": list(point), "along": list(along), "diameter": diameter,
                                  "plate": found[0]})
             last = travelled
+    design.posts = added
     for name, posts in added.items():
         if posts:
             design.printed[name] = kernel.fuse([design.printed[name], *posts])

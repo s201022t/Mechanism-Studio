@@ -179,7 +179,7 @@ def test_unknown_object_shape_is_rejected():
 def test_posts_hold_wires_from_the_deck_or_a_tab_too(monkeypatch):
     booleans, original = [], kernel._boolean
     monkeypatch.setattr(kernel, "_boolean", lambda *args: booleans.append(1) or original(*args))
-    design = base.generate(request(), LIBRARY, {**COMPACT, "battery": "deck"})
+    design = base.generate(request(), LIBRARY, {**COMPACT, "battery": "rear"})
     found = checks(design)
     # speed regression guard that does not depend on the load of the PC: 342 when written,
     # about 1000 when every post position was tried with a boolean against the whole plate

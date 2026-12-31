@@ -9,6 +9,7 @@ import math
 from types import SimpleNamespace
 
 from ..cad import kernel
+from . import frame as lighten
 from .fixtures import Fastener
 from .stage import PITCH, PLATE_T, Cradle, horn_hub
 
@@ -109,6 +110,8 @@ def build(servo_id: str, servo_body: tuple, offset: float, horn: dict | None, pa
     mounts = [(x, y) for x in (plate_x0 + 4.0, plate_x1 - 4.0) for y in (plate_y0 + 4.0, plate_y1 - 4.0)]
     cuts += [kernel.cylinder((x, y, plate_bottom - 1), (0, 0, 1), through, PLATE_T + 2) for x, y in mounts]
     frame = kernel.cut(kernel.fuse(add), cuts)
+    frame = lighten.mount_plate(frame, (plate_x0, plate_y0, plate_x1, plate_y1), plate_bottom, plate_top,
+                                add[1:] + cradle.cuts, mounts, rules)
 
     pivot = Fastener("upper_link:screw_1", (0.0, -half + 2.0, d), (0, 1, 0), 10, 4.5)
     printed = {"frame": frame, "servo_clamp": cradle.clamp, "crank": crank, "upper_link": upper, "coupler": coupler}

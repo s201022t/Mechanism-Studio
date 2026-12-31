@@ -373,11 +373,7 @@ def verify(design: Design) -> Report:
     if request.get("symmetry", "preferred") != "free":
         union = [s for n, s in printed.items() if not n.startswith("arm_")]
         total = sum(kernel.volume(s) for s in union)
-        shared = 0.0
-        mirrored = [kernel.mirror_x(s) for s in union]
-        for original in union:
-            for image in mirrored:
-                shared += kernel.interference_volume(original, image)
+        shared = _shared_with_mirror(union)
         ratio = shared / total
         strict = request.get("symmetry") == "strict"
         result = True if ratio > 0.9999 else (False if strict else True)
@@ -388,6 +384,29 @@ def verify(design: Design) -> Report:
     report.add("strength", "強度・剛性", Status.UNKNOWN, "構造解析も実機荷重試験も未実施")
     report.add("print_fit", "実機印刷での穴・すきまの適合", Status.UNKNOWN, "試し刷りと実測が必要")
     return report
+
+
+def _shared_with_mirror(union: list) -> float:
+    """Total volume the parts share with the mirror images of all of them (about x = 0).
+
+    Part a against the image of b is the mirror image of b against the image of
+    a, so each pair is worked out once. A part across the centre line against its
+    own image is likewise twice its right half against the image of its left
+    half, which spares the kernel most of the faces.
+    """
+    mirrored = [kernel.mirror_x(s) for s in union]
+    shared = 0.0
+    for i, part in enumerate(union):
+        (x0, y0, z0), (x1, y1, z1) = kernel.bbox(part)
+        if x0 < -1e-3 and x1 > 1e-3:
+            right = kernel.common(part, kernel.box(0, y0 - 1, z0 - 1, x1 + 1, y1 + 1, z1 + 1))
+            left = kernel.common(part, kernel.box(x0 - 1, y0 - 1, z0 - 1, 0, y1 + 1, z1 + 1))
+            shared += 2 * kernel.interference_volume(right, kernel.mirror_x(left))
+        else:
+            shared += kernel.interference_volume(part, mirrored[i])
+        for image in mirrored[i + 1:]:
+            shared += 2 * kernel.interference_volume(part, image)
+    return shared
 
 
 def _intended_overlap(a: str, b: str, roles: dict) -> bool:
