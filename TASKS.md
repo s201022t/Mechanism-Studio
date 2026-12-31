@@ -40,3 +40,6 @@
 
 ## 測定してほしい寸法 / 実機確認
 [docs/MEASUREMENTS_NEEDED.md](docs/MEASUREMENTS_NEEDED.md)、[docs/HARDWARE_CHECK.md](docs/HARDWARE_CHECK.md)、[docs/USER_EVALUATION.md](docs/USER_EVALUATION.md)
+
+## 最新利用者レビュー：T00-4（未着手）
+次の作業は [実用設計品質の抜本改善](docs/T00-4_DESIGN_QUALITY.md) と [所有者回答](docs/T00-4_OWNER_ANSWERS.md)。既存の実績は上記のまま保持し、新しい受入条件で再評価する。
