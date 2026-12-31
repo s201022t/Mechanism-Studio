@@ -3,7 +3,7 @@
 中断や上限のあとは、この順に読めば再開できます: この文書 → [TASKS.md](TASKS.md) → [TEST_RESULTS.md](TEST_RESULTS.md) → [AGENTS.md](AGENTS.md)。
 
 ## 現在地
-不在時の指示([docs/T00_AUTONOMOUS_INSTRUCTIONS.md](docs/T00_AUTONOMOUS_INSTRUCTIONS.md))に沿った作業。実装、代表モデル12件、全テスト(108件合格)、配布版の確認、記録まで完了。残りは TASKS.md の制限と、実測・実機が必要な項目。
+T00-4のソフトウェア側の改修を1巡実施(コミット済み)。結果は TEST_RESULTS.md の「改修前後の比較」、残りは TASKS.md の「T00-4」の表。代表モデル15件は `out/representative/`(zipは `dist/representative_models.zip`)、改修前は `out/baseline_t004/`。実機確認(H01〜H15)は全項目が未実施。
 
 ## コードの地図
 | 場所 | 内容 |
@@ -13,7 +13,7 @@
 | `mechstudio/jobs/` | `runner.py`(探索)、`improve.py`(精度向上)、`worker.py`(画面からの別プロセス) |
 | `mechstudio/app/` | ローカルHTTPサーバと画面(three.js) |
 | `mechstudio/library/`, `components/` | 部品と根拠 |
-| `tools/` | `build_dist.py`(配布)、`make_representatives.py`(代表モデル12件) |
+| `tools/` | `build_dist.py`(配布)、`make_representatives.py`(代表モデル15件) |
 
 ## よく使うコマンド
 ```powershell
@@ -26,7 +26,7 @@
 .\.venv\Scripts\python.exe -X utf8 tools\build_dist.py --zip
 ```
 
-全テストは約15分、代表モデルは約30分(i5-4670)。
+全テストは約20分、代表モデルは約20分(i5-4670)。
 
 ## 注意
 - 出力(STEP/STL/3MF/画像/配布zip)は `out/`、`dist/` にあり、Gitには入れない。
@@ -36,6 +36,6 @@
 - 最新コミットは `git log -1`。
 
 ## 次の作業の候補
-1. 配線の固定: 部品の上を通る区間の固定方法(上段デッキに柱を立てる、結束穴)。
-2. アームの可動部と配線の引っ掛かり検査。
-3. 別PCとGTX 970での確認、実機の印刷(docs/HARDWARE_CHECK.md)。
+1. アーム4種の爪・リンクの作り直しと、運搬・戻し姿勢の検査。
+2. 配線の固定(支柱が立たない。結束穴など)。
+3. 開始/展開姿勢の表示、実スライサー確認、実機評価(docs/HARDWARE_CHECK.md)。
