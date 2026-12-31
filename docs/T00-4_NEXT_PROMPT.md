@@ -1,0 +1,2 @@
+# Claude Code 実行指示
+最新mainを取り込み、AGENTS.md、docs/COMPONENT_DIMENSION_REGISTER.md、docs/T00-4_DESIGN_QUALITY.md、docs/HARDWARE_CHECK.md、docs/HARDWARE_EVALUATION_TEMPLATE.md、TASKS.md、TEST_RESULTS.md、SESSION_HANDOFF.mdを読み、T00-4を実装してください。既提供寸法を再質問せず、部品ライブラリに反映してください。通常作業の逐次承認は不要です。実測待ちで停止せず、独立して進められる作業を完遂してください。実CAD・実UI・否定テスト・実機評価手順と証跡を揃え、未実施をPASSにせず、mainにコミット・pushしてください。不要なPR/ブランチ、force push、有料サービス、無断Release公開は禁止。
