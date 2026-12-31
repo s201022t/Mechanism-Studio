@@ -110,30 +110,57 @@ def _check_grasp(design: Design, report: Report, everything) -> None:
         report.add("arm_grasp", "対象物への接近・把持・解放", Status.UNKNOWN, "つかむ対象の寸法(arm.object)が未指定")
         return
     width, depth, height = (float(target.get(k, 0)) for k in ("width_mm", "depth_mm", "height_mm"))
+    round_one = target.get("shape") == "cylinder"
     y_mid = sum(jaw["y"]) / 2
     problems = []
-    opening = 2 * jaw["half_open"]
-    squeeze = (opening - width) / 2                     # travel of each jaw until it touches
-    if not 0 < squeeze <= jaw["stroke"] + 1e-6 or opening - width < 1.0:
-        problems.append(f"対象幅 {width:g} mm は指の開き {opening - 2 * jaw['stroke']:.0f}〜{opening:.0f} mm に合わない")
+    opening = 2 * (jaw["half_open"] - jaw.get("rib", 0.0))         # between the innermost faces
+    if opening - width < 1.0:
+        problems.append(f"対象幅 {width:g} mm は指の開き {opening:.0f} mm に合わない")
     if height < jaw["z_low"] + 3.0:
         problems.append(f"対象の高さ {height:g} mm は指の下端 {jaw['z_low']:.1f} mm に届かない")
-    body = kernel.box(jaw["x"] - width / 2, y_mid - depth / 2, 0.05,
-                      jaw["x"] + width / 2, y_mid + depth / 2, height)
+    if round_one:
+        body = kernel.cylinder((jaw["x"], y_mid, 0.05), (0, 0, 1), width / 2, height - 0.05)
+    else:
+        body = kernel.box(jaw["x"] - width / 2, y_mid - depth / 2, 0.05,
+                          jaw["x"] + width / 2, y_mid + depth / 2, height)
     if not problems:
-        for distance in (0.0, 2.0, 5.0, 10.0, 18.0, 30.0, depth + 45.0):    # the robot drives up to it
+        reach = depth if not round_one else width
+        for distance in (0.0, 2.0, 5.0, 10.0, 18.0, 30.0, reach + 45.0):    # the robot drives up to it
             hit = everything.hit(kernel.translate(body, (0, distance, 0)), VOLUME_EPS)
             if hit:
                 problems.append(f"接近または解放で {hit} に当たる(手前 {distance:g} mm)")
                 break
+    travel, held = {}, {}
     if not problems:
-        for name, way in (("arm_finger_lower", -1), ("arm_finger_upper", 1)):
-            touched = kernel.translate(design.printed[name], (way * (squeeze + 0.05), 0, 0))
-            if kernel.min_distance(touched, body) > 1e-3:
+        # close each jaw until it first touches the object
+        sides = {}
+        for name in ("arm_finger_lower", "arm_finger_upper"):
+            finger = design.printed[name]
+            lo, hi = kernel.bbox(finger)
+            sides[name] = 1 if (lo[0] + hi[0]) / 2 < jaw["x"] else -1
+            move = lambda t: kernel.translate(finger, (sides[name] * t, 0, 0))
+            if kernel.interference_volume(move(jaw["stroke"]), body) <= 1e-4:
                 problems.append(f"{name} が閉じても対象に触れない")
+                continue
+            low, high = 0.0, jaw["stroke"]
+            for _ in range(10):
+                middle = (low + high) / 2
+                low, high = (low, middle) if kernel.interference_volume(move(middle), body) > 1e-4 else (middle, high)
+            travel[name] = high
+            held[name] = move(high)
+        if len(travel) == 2 and abs(travel["arm_finger_lower"] - travel["arm_finger_upper"]) > 0.2:
+            problems.append("左右の指が同時に対象へ届かない")
     report.add("arm_grasp", "対象物へ接近し、挟んで、開いて離れる形状上の成立", not problems,
                "; ".join(problems) or "直線接近。把持力と滑り、持上げは含まない",
-               measured={"object": [width, depth, height], "jaw_travel": round(squeeze, 2)})
+               measured={"object": [width, depth, height], "shape": "cylinder" if round_one else "box",
+                         "jaw_travel": {k: round(v, 2) for k, v in travel.items()}})
+    if not problems:
+        # carried posture: jaws closed on it. Can it slide out forwards or backwards without moving a jaw?
+        blocked = all(any(kernel.interference_volume(f, kernel.translate(body, (0, d, 0))) > 1e-4
+                          for f in held.values()) for d in (-1.5, 1.5))
+        report.add("arm_carry", "運搬姿勢で対象が前後にも形で止まる", True if blocked else Status.UNKNOWN,
+                   "指のリブが前後1.5 mmの移動を止める。傾き・持上げ・走行の振動は未検査" if blocked
+                   else "平らな面で挟むため前後は摩擦だけで保持する。実機確認が必要", critical=False)
     report.add("arm_grip_force", "把持力と対象の保持", Status.UNKNOWN, "サーボトルク、指の剛性、摩擦が未登録")
 
 

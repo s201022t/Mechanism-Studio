@@ -133,7 +133,7 @@ def check_routes(design, report: Report, everything) -> None:
 def _check_clips(design, report: Report) -> None:
     """Each post must really trap its wire; report how far every wire runs unsupported."""
     wires = {w["name"]: w for w in design.wires if w["points"]}
-    plates = {n: s for n, s in design.printed.items() if n.startswith("base_")}
+    plates = {n: s for n, s in design.printed.items() if n.startswith("base_") or n == "controller_deck"}
     bad, held = [], {name: [] for name in wires}
     for clip in design.clips:
         wire = wires.get(clip["wire"])

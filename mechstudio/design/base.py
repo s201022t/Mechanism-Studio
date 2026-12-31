@@ -965,6 +965,7 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
     design.part_info["base_plate"] = {"stage": 0, "removal": ()}
     if deck_part is not None:
         design.printed["controller_deck"] = deck_part
+        design.facts_deck = (deck_bottom, deck_top)
         design.part_info["controller_deck"] = {"stage": 3, "removal": ((0, 0, 40),)}
     for name, part in fenders.items():
         design.printed[name] = part

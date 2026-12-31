@@ -220,6 +220,10 @@ function renderForm() {
       if (key === 'stroke_mm' && arm.mechanism === 'gripper') input.placeholder = '対象物から自動';
       rows.push(el('label', { className: 'row' }, el('span', { textContent: CONDITIONS[key] }), input));
     }
+    const shape = el('select', {}, ...[['box', '箱'], ['cylinder', '円柱(立てて置く)']].map(([v, t]) => el('option', { value: v, textContent: t })));
+    shape.value = arm.object?.shape ?? 'box';
+    shape.onchange = () => { (arm.object ??= {}).shape = shape.value; };
+    rows.push(el('label', { className: 'row' }, el('span', { textContent: '対象物の形' }), shape));
     for (const [key, label] of [['width_mm', '対象物の幅 mm'], ['depth_mm', '対象物の奥行 mm'], ['height_mm', '対象物の高さ mm'], ['mass_g', '対象物の質量 g']]) {
       rows.push(el('label', { className: 'row' }, el('span', { textContent: label }), numberInput(arm.object?.[key], (v) => {
         arm.object ??= {};

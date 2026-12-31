@@ -31,6 +31,13 @@ NECK = 4.0              # finger neck beside the screws, so that a driver can re
 PAD_T = 4.0             # gripper jaw thickness
 PAD_HALF_Z = 6.0        # half height over which the jaws overlap
 CLOSED_GAP = 2.0
+PAD_LENGTH = 6.0        # jaw length along the object without ribs
+RIB_WIDTH = 1.5
+
+
+def closed_gap(rib: float) -> float:
+    """Gap between the jaw faces when fully closed: the ribs of the two jaws must not meet."""
+    return max(CLOSED_GAP, 2 * rib + 0.4)
 
 
 def guide_length(stroke: float) -> float:
@@ -45,7 +52,8 @@ def rack_start(kind: str, stroke: float, default: float) -> float:
 
 
 def _attachment(kind: str, x0: float, stroke: float, bottom: float, root: float, outer: float,
-                flange_half: float, face_half: float, rules: dict, reach: float = 0.0, drop: float = 0.0):
+                flange_half: float, face_half: float, rules: dict, reach: float = 0.0, drop: float = 0.0,
+                gap: float = CLOSED_GAP):
     """The part screwed to the free end of the lower rack, and its two screws."""
     pilot, through = rules["m3_pilot"] / 2, rules["m3_clearance"] / 2
     z_screw = (bottom + root) / 2
@@ -66,7 +74,7 @@ def _attachment(kind: str, x0: float, stroke: float, bottom: float, root: float,
             for z in (root + 8.0, root + 16.0):
                 cuts.append(kernel.cylinder((x, front - 1, z), (0, 1, 0), through, -front + 2))
     if kind == "gripper":
-        pad_right = -(2 * stroke + CLOSED_GAP) / 2          # jaw face when fully open
+        pad_right = -(2 * stroke + gap) / 2                 # jaw face when fully open
         arm_front, arm_back = -outer - 7.0 - reach, -outer - 1.0 - reach
         neck = x0 + CARRIAGE_W
         body.append(kernel.box(neck - 0.01, arm_front, bottom, neck + NECK, -flange_half - 0.2, root))
@@ -144,7 +152,7 @@ def horn_hub(part, horn, yb, start_y, max_radius, face_w, rules):
 
 def build(servo_id: str, servo_body: tuple, offset: float, horn: dict | None, params, rules: dict,
           pinion, rack, stroke: float, root: float, bottom: float, face_w: float, kind: str = "rack",
-          reach: float = 0.0, drop: float = 0.0) -> dict:
+          reach: float = 0.0, drop: float = 0.0, jaw: tuple = (PAD_LENGTH, 0.0)) -> dict:
     lx, ly, height = servo_body
     clear, wall = rules["guide_clearance"], rules["guide_wall"]
     half = face_w / 2
@@ -170,7 +178,8 @@ def build(servo_id: str, servo_body: tuple, offset: float, horn: dict | None, pa
     attachment, attach_screws = None, []
     if kind != "rack":
         attachment, attach_screws, rack_cuts = _attachment(kind, rack_x0, stroke, bottom, root, outer,
-                                                           flange_half, half, rules, reach, drop)
+                                                           flange_half, half, rules, reach, drop,
+                                                           closed_gap(jaw[1]))
         rack = kernel.cut(rack, rack_cuts)
 
     yb = outer + 4.0                       # front face of the servo body
@@ -243,11 +252,26 @@ def build(servo_id: str, servo_body: tuple, offset: float, horn: dict | None, pa
         printed["rack_upper"] = turn(kernel.cut(rack, []))
         upper_finger = turn(attachment)
         if drop > PAD_HALF_Z:          # turning put the long pad upward; both jaws must hang down
-            pad_x = (2 * stroke + CLOSED_GAP) / 2
+            pad_x = (2 * stroke + closed_gap(jaw[1])) / 2
             front, back = -outer - 7.0 - reach, -outer - 1.0 - reach
             upper_finger = kernel.fuse([upper_finger,
                                         kernel.box(pad_x, front, -drop, pad_x + PAD_T, back, -PAD_HALF_Z + 0.01)])
         printed["finger_upper"] = upper_finger
+        # fit the jaws to the object: a longer face toward the tip, and a rib at each end of it
+        length_y, rib = jaw
+        extra = length_y - PAD_LENGTH
+        tip, back = -outer - 7.0 - reach - extra, -outer - 1.0 - reach
+        low, face = -max(drop, PAD_HALF_Z), (2 * stroke + closed_gap(rib)) / 2
+        for name, side in (("finger_lower", -1), ("finger_upper", 1)):     # side: which way the jaw lies
+            added = []
+            x0, x1 = sorted((side * face, side * (face + PAD_T)))
+            if extra > 0:
+                added.append(kernel.box(x0, tip, low, x1, tip + extra + 0.01, PAD_HALF_Z))
+            if rib > 0:
+                r0, r1 = sorted((side * (face - rib), side * (face + 0.01)))
+                added += [kernel.box(r0, y, low, r1, y + RIB_WIDTH, PAD_HALF_Z) for y in (tip, back - RIB_WIDTH)]
+            if added:
+                printed[name] = kernel.fuse([printed[name], *added])
         movers.update(rack_upper=-1, finger_upper=-1)
         info.update({"top_guide": {"stage": 0, "removal": ()},
                      "rack_upper": {"stage": 1, "removal": ((-(length + stroke + 60.0), 0, 0),)},
@@ -267,7 +291,7 @@ def build(servo_id: str, servo_body: tuple, offset: float, horn: dict | None, pa
         instances=[servo], fasteners=fasteners, purchased={}, params=params,
         facts={"mount_holes": mounts, "guide_length": length, "stop_x": stop_x, "plate_bottom": plate_bottom,
                "horn_note": horn_note, "horn": has_horn, "jaw_back_y": -outer - 1.0,
-               "jaw_front_y": -outer - 7.0 - reach, "jaw_half_open": (2 * stroke + CLOSED_GAP) / 2,
+               "jaw_front_y": -outer - 7.0 - reach - (jaw[0] - PAD_LENGTH), "jaw_rib": jaw[1], "jaw_half_open": (2 * stroke + closed_gap(jaw[1])) / 2,
                "jaw_low_z": -max(drop, PAD_HALF_Z), "rack_ends": [rack_x0, rack_x1]},
     )
     return design

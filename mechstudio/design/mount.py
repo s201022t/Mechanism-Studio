@@ -149,5 +149,5 @@ class Unit:
                 "x": dx, "y": sorted((dy - f["jaw_back_y"] + self.request.get("reach_mm", 0.0),
                                       dy - f["jaw_front_y"])),
                 "z_low": dz + f["jaw_low_z"], "half_open": f["jaw_half_open"],
-                "stroke": self.stage["facts"]["used_stroke_mm"]}
+                "stroke": self.stage["facts"]["used_stroke_mm"], "rib": f["jaw_rib"]}
         design.params.used.update(self.stage["params"].used)

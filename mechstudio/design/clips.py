@@ -1,8 +1,9 @@
-"""Snap-in posts that hold routed wires, grown from the top or the underside of the base plate.
+"""Snap-in posts that hold routed wires, grown from the base plate or the upper deck.
 
-A post is added only where the finished robot has room for it: on solid plate,
-under a roughly level run of wire, clear of every part, other wire, screwdriver
-and the path by which parts are lowered into place.
+A post is added only where the finished robot has room for it: under a roughly
+level run of wire, clear of every part, other wire, screwdriver and the path by
+which parts are lowered into place. Where the wire runs beside a plate rather
+than over it, a flat tab reaches out from the plate edge and carries the post.
 """
 from __future__ import annotations
 
@@ -19,6 +20,8 @@ PLAY = 0.2
 MOUTH = 0.75            # opening at the top as a fraction of the bundle: the wire snaps in
 MAX_HEIGHT = 45.0       # taller posts are too flimsy to print
 TOOL_KEEP = 6.0
+TAB_T = 3.0             # thickness of a tab reaching out from a plate
+TAB_REACH = (6.0, 10.0, 14.0, 18.0, 22.0)
 
 
 def clip_solid(at, along, diameter: float, base_z: float):
@@ -43,7 +46,6 @@ def clip_solid(at, along, diameter: float, base_z: float):
 def place(design) -> None:
     design.clips = []
     plates = {n: s for n, s in design.printed.items() if n.startswith("base_")}
-    boxes = {n: kernel.bbox(s) for n, s in plates.items()}
     top = design.facts["plate_top"]
     everything, _ = bodies_of(design)
     for name, shape in design.motion:
@@ -52,51 +54,55 @@ def place(design) -> None:
     bottom = design.facts["plate_bottom"]
     paths = {i.key: i.removal for i in design.instances}
     paths.update({n: info.get("removal", ()) for n, info in design.part_info.items()})
-    taken = {1: [], -1: []}
-    for name, _, _, lo, hi in everything.items:
-        if name.startswith("base_"):
-            continue
-        x0, y0, x1, y1 = lo[0], lo[1], hi[0], hi[1]
-        for dx, dy, _ in paths.get(name, ()):
-            x0, y0, x1, y1 = min(x0, lo[0] + dx), min(y0, lo[1] + dy), max(x1, hi[0] + dx), max(y1, hi[1] + dy)
-        if hi[2] > top + 0.5:
-            taken[1].append((x0, y0, x1, y1))
-        if lo[2] < bottom - 0.5:
-            taken[-1].append((x0, y0, x1, y1))
+    # the surfaces a post can stand on: (way it faces, height, plates that have it)
+    surfaces = [(1, top, plates)]
+    deck = design.printed.get("controller_deck")
+    if deck is not None:
+        surfaces.append((1, getattr(design, "facts_deck")[1], {"controller_deck": deck}))
+    surfaces.append((-1, bottom, plates))
+    taken = []                       # per surface: footprints of everything standing on or passing that side
+    for way, face, owners in surfaces:
+        rects = []
+        for name, _, _, lo, hi in everything.items:
+            if name in owners or name.startswith("base_"):
+                continue
+            x0, y0, x1, y1 = lo[0], lo[1], hi[0], hi[1]
+            z0, z1 = lo[2], hi[2]
+            for dx, dy, dz in paths.get(name, ()):
+                x0, y0, x1, y1 = min(x0, lo[0] + dx), min(y0, lo[1] + dy), max(x1, hi[0] + dx), max(y1, hi[1] + dy)
+                z0, z1 = min(z0, lo[2] + dz), max(z1, hi[2] + dz)
+            if (hi[2] > face + 0.5 and lo[2] < face + MAX_HEIGHT) if way > 0 else lo[2] < face - 0.5:
+                rects.append((x0, y0, x1, y1, z0, z1))     # the space the part sweeps through
+        taken.append(rects)
     screws = {way: [(f.seat[0], f.seat[1]) for f in design.fasteners if f.direction[2] * way < -0.5]
               for way in (1, -1)}
     wires = [(w["name"], w) for w in design.wires if w["points"]]
     chords = {n: wiring.resample(w["points"], 6.0) if len(w["points"]) > 3 else w["points"] for n, w in wires}
-    added: dict[str, list] = {n: [] for n in plates}
+    added: dict[str, list] = {n: [] for n in (*plates, "controller_deck")}
     strict = design.request.get("symmetry") == "strict"      # then every post needs its twin
+    boxes_of = {n: kernel.bbox(s) for n, s in design.printed.items() if n in added}
 
-    def room(point, along, diameter, wire_name):
-        way = 1 if point[2] > top else -1
-        face = top if way > 0 else bottom
-        height = way * (point[2] - face) - diameter / 2
-        if not (1.0 if way > 0 else 0.3) <= height <= MAX_HEIGHT:
-            return None
-        post = clip_solid(point, along, diameter, face)
-        lo, hi = kernel.bbox(post)
-        if any(lo[0] < a[2] + 0.5 and a[0] - 0.5 < hi[0] and lo[1] < a[3] + 0.5 and a[1] - 0.5 < hi[1] for a in taken[way]):
-            return None
-        if any(math.hypot(point[0] - x, point[1] - y) < TOOL_KEEP for x, y in screws[way]):
-            return None
-        owner = None
-        if lo[2] < design.params.rules["min_ground_clearance"]:
-            return None
+    def anchored(x0, y0, x1, y1, way, face, owners):
+        """The plate that is solid under the whole rectangle, or None."""
         za, zb = sorted((face - way * 0.6, face - way * 0.05))
-        foot = kernel.box(lo[0] - 0.3, lo[1] - 0.3, za, hi[0] + 0.3, hi[1] + 0.3, zb)
-        for name, shape in plates.items():
-            a, b = boxes[name]
-            if a[0] <= lo[0] and hi[0] <= b[0] and a[1] <= lo[1] and hi[1] <= b[1] \
+        foot = kernel.box(x0, y0, za, x1, y1, zb)
+        for name, shape in owners.items():
+            a, b = boxes_of[name]
+            if a[0] <= x0 and x1 <= b[0] and a[1] <= y0 and y1 <= b[1] \
                     and kernel.interference_volume(foot, shape) >= kernel.volume(foot) - 0.01:
-                owner = name
-                break
-        if owner is None:
-            return None
-        if everything.hit(post, 0.01, lambda n, s: not n.startswith("base_")):
-            return None
+                return name
+        return None
+
+    def fits(post, way, rects, owner, upright):
+        lo, hi = kernel.bbox(post)
+        a0, a1 = kernel.bbox(upright)          # a tab lies within the plate: only the post can be in a part's way
+        if any(a0[0] < a[2] + 0.5 and a[0] - 0.5 < a1[0] and a0[1] < a[3] + 0.5 and a[1] - 0.5 < a1[1]
+               and a0[2] < a[5] - 0.05 and a[4] + 0.05 < a1[2] for a in rects):
+            return False
+        if lo[2] < design.params.rules["min_ground_clearance"]:
+            return False
+        if everything.hit(post, 0.01, lambda n, s: n != owner):     # the other half of a split plate included
+            return False
         for other, wire in wires:
             radius = wire["diameter"] / 2
             # the chords the verifier sweeps; a post on a bend would cut into its own wire too
@@ -107,8 +113,38 @@ def place(design) -> None:
                 length = math.dist(p, q)
                 if length > 0.05 and kernel.interference_volume(
                         kernel.cylinder(p, tuple(q[i] - p[i] for i in range(3)), radius, length), post) > 0.01:
-                    return None
-        return owner, post
+                    return False
+        return True
+
+    def room(point, along, diameter):
+        half = diameter / 2 + PLAY + WALL
+        for (way, face, owners), rects in zip(surfaces, taken):
+            height = way * (point[2] - face) - diameter / 2
+            if not (1.0 if way > 0 else 0.3) <= height <= MAX_HEIGHT:
+                continue
+            if any(math.hypot(point[0] - x, point[1] - y) < TOOL_KEEP for x, y in screws[way]):
+                continue
+            post = clip_solid(point, along, diameter, face)
+            lo, hi = kernel.bbox(post)
+            owner = anchored(lo[0] - 0.3, lo[1] - 0.3, hi[0] + 0.3, hi[1] + 0.3, way, face, owners)
+            if owner:
+                if fits(post, way, rects, owner, post):
+                    return owner, post
+                continue
+            # beside the plate: a flat tab from the nearest solid part of its edge
+            for reach in TAB_REACH:
+                for ux, uy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                    ax, ay = point[0] + ux * reach, point[1] + uy * reach
+                    owner = anchored(ax - half, ay - half, ax + half, ay + half, way, face, owners)
+                    if not owner:
+                        continue
+                    za, zb = sorted((face, face - way * TAB_T))
+                    tab = kernel.box(min(point[0], ax) - half, min(point[1], ay) - half, za,
+                                     max(point[0], ax) + half, max(point[1], ay) + half, zb)
+                    solid = kernel.fuse([tab, post])
+                    if len(kernel.solids(solid)) == 1 and fits(solid, way, rects, owner, post):
+                        return owner, solid
+        return None
 
     for name, wire in wires:
         points, diameter = wire["points"], wire["diameter"]
@@ -130,7 +166,7 @@ def place(design) -> None:
             norm = math.hypot(*u) * math.hypot(*v)
             if norm < 1e-6 or (u[0] * v[0] + u[1] * v[1]) / norm < 0.94:
                 continue
-            found = room(point, along, diameter, name)
+            found = room(point, along, diameter)
             if not found:
                 continue
             twin = None
@@ -138,7 +174,7 @@ def place(design) -> None:
                 if abs(point[0]) < 8.0:      # a post on the centre line cannot be paired with a twin
                     continue
                 other = (-point[0], point[1], point[2])
-                twin = room(other, (-along[0], along[1]), diameter, "")      # must miss every wire
+                twin = room(other, (-along[0], along[1]), diameter)          # must miss every wire
                 if not twin:
                     continue
             for owner, post in (found, twin) if twin else (found,):

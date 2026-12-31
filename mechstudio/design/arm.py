@@ -146,7 +146,29 @@ def generate_lift(request: dict, library: dict, check: bool = True) -> dict:
 
 
 JAW_CLEARANCE = 4.0      # open jaws are this much wider than the object
+MIN_AUTO_STROKE = 20     # below this the finger necks run into the mounting screws and the frame
 OBJECT_FIELDS = ("width_mm", "depth_mm", "height_mm", "mass_g")
+OBJECT_SHAPES = ("box", "cylinder")
+BOX_RIB = 0.8
+
+
+def jaw_profile(target: dict | None) -> tuple[float, float]:
+    """(jaw length along the object, height of the two ribs on each jaw face).
+
+    A box is gripped flat on the ribs. A cylinder (standing upright, its
+    diameter is width_mm) sits between the ribs, which are high enough that it
+    touches their edges and not the face, so it cannot slide along the jaw.
+    """
+    if not target:
+        return stage.PAD_LENGTH, 0.0
+    width = float(target.get("width_mm", 0))
+    round_one = target.get("shape") == "cylinder"
+    along = width if round_one else float(target.get("depth_mm", 0))
+    length = float(min(20, max(stage.PAD_LENGTH, round(0.6 * along))))
+    if not round_one or width <= 0:
+        return length, BOX_RIB
+    radius, half = width / 2, min(length / 2 - stage.RIB_WIDTH, 0.45 * width)
+    return length, round(radius - math.sqrt(radius * radius - half * half) + 0.6, 1)
 
 
 def from_object(request: dict) -> dict:
@@ -158,10 +180,14 @@ def from_object(request: dict) -> dict:
             key in target and (isinstance(target[key], bool) or not isinstance(target[key], (int, float))
                                or not 0 < target[key] <= 2000) for key in OBJECT_FIELDS):
         raise DesignError("対象物の寸法(mm)と質量(g)は正の数で指定してください", "missing_input", ["object"])
+    if target.get("shape", "box") not in OBJECT_SHAPES:
+        raise DesignError("対象物の形は box(箱)か cylinder(立てた円柱)で指定してください", "missing_input", ["object"])
     request = dict(request)
     if request.get("mechanism") == "gripper" and not request.get("stroke_mm") and "width_mm" in target:
-        closed = 2.0                                  # gap between closed jaws (stage.CLOSED_GAP)
-        request["stroke_mm"] = max(5, math.ceil((target["width_mm"] + JAW_CLEARANCE - closed) / 2))
+        rib = jaw_profile(target)[1]
+        closed = stage.closed_gap(rib)
+        request["stroke_mm"] = max(MIN_AUTO_STROKE,
+                                   math.ceil((target["width_mm"] + JAW_CLEARANCE + 2 * rib - closed) / 2))
     if request.get("mechanism") == "lift" and request.get("load_n") is None and "mass_g" in target:
         request["load_n"] = round(target["mass_g"] * 9.81 / 1000, 2)
     return request
@@ -274,7 +300,7 @@ def generate(request: dict, library: dict, check: bool = True) -> dict:
     else:
         built = stage.build(servo, tuple(body), offset, request.get("horn"), p, rules, pinion, rack,
                             used_stroke, root, bottom, face_w, kind,
-                            reach_mm if kind == "gripper" else 0.0, drop_mm)
+                            reach_mm if kind == "gripper" else 0.0, drop_mm, jaw_profile(request.get("object")))
         printed = built.printed
         components = {"servo": built.instances[0].shape}
 

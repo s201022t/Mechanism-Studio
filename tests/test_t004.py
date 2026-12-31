@@ -128,8 +128,9 @@ def test_small_printer_is_split_or_refused():
 def test_gripper_size_follows_the_object():
     data = json.loads((ROOT / "examples" / "arm_gripper_sg90.json").read_text(encoding="utf-8"))
     del data["stroke_mm"]
-    data["object"] = {"width_mm": 30, "depth_mm": 20, "height_mm": 30}
-    assert arm.from_object(data)["stroke_mm"] == 16
+    data["object"] = {"width_mm": 50, "depth_mm": 20, "height_mm": 30}
+    assert arm.from_object(data)["stroke_mm"] == 27           # 50 + 4 clearance + 2 x 0.8 ribs - 2 closed gap
+    assert arm.from_object({**data, "object": {"width_mm": 10, "depth_mm": 10}})["stroke_mm"] == 20
     assert not [c for c in arm.generate(data, LIBRARY)["report"].checks if c.geometric.value == "FAIL"]
     with pytest.raises(DesignError):
         arm.from_object({**data, "object": {"width_mm": -1}})
@@ -144,3 +145,34 @@ def test_export_carries_an_evaluation_set_with_nothing_marked_done(tmp_path):
     assert [r["ID"] for r in rows] == [f"H{n:02d}" for n in range(1, 16)]
     assert all(r["判定"] == "UNKNOWN" and r["実施状態"] == "未実施" for r in rows)
     assert "base_plate" in (tmp_path / "evaluation" / "manifest.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("target, carried", [
+    ({"width_mm": 20, "depth_mm": 20, "height_mm": 30}, "PASS"),
+    ({"width_mm": 30, "depth_mm": 30, "height_mm": 40, "shape": "cylinder"}, "PASS"),
+])
+def test_jaws_are_shaped_to_the_object(target, carried):
+    data = json.loads((ROOT / "examples" / "wro_with_gripper.json").read_text(encoding="utf-8"))
+    del data["arm"]["stroke_mm"]
+    data["arm"]["object"] = target
+    layout = {"controller": "deck", "rotate_controller": False, "battery": "rear", "boards": "front",
+              "caster": "front", "arm_mount": "raised"}
+    design = base.generate(data, LIBRARY, layout)
+    found = checks(design)
+    assert not [i for i, c in found.items() if c.geometric.value == "FAIL"]
+    assert found["arm_grasp"].geometric.value == "PASS" and found["arm_carry"].geometric.value == carried
+    travel = found["arm_grasp"].measured["jaw_travel"]
+    assert travel["arm_finger_lower"] == pytest.approx(travel["arm_finger_upper"], abs=0.1)
+
+
+def test_unknown_object_shape_is_rejected():
+    with pytest.raises(DesignError):
+        arm.from_object({"mechanism": "gripper", "object": {"width_mm": 20, "shape": "sphere"}})
+
+
+def test_posts_hold_wires_from_the_deck_or_a_tab_too():
+    design = base.generate(request(), LIBRARY, {**COMPACT, "battery": "deck"})
+    found = checks(design)
+    assert design.clips and found["cable_fixation"].status.value == "UNKNOWN"      # no post was judged bad
+    assert found["cable_fixation"].measured
+    assert found["interference"].geometric.value == "PASS" and found["insertion_paths"].geometric.value == "PASS"
