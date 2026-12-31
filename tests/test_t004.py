@@ -187,3 +187,16 @@ def test_posts_hold_wires_from_the_deck_or_a_tab_too(monkeypatch):
     assert design.clips and found["cable_fixation"].status.value == "UNKNOWN"      # no post was judged bad
     assert found["cable_fixation"].measured
     assert found["interference"].geometric.value == "PASS" and found["insertion_paths"].geometric.value == "PASS"
+
+
+def test_lift_with_a_tray_stays_inside_the_start_size():
+    data = json.loads((ROOT / "examples" / "wro_with_gripper.json").read_text(encoding="utf-8"))
+    data["arm"] = {"mechanism": "lift", "servo": data["arm"]["servo"], "horn": data["arm"].get("horn"),
+                   "lift_mm": 40, "load_n": 1, "object": {"width_mm": 20, "depth_mm": 20, "height_mm": 30}}
+    layout = {"controller": "deck", "rotate_controller": False, "battery": "rear", "boards": "front",
+              "caster": "front", "arm_mount": "raised"}
+    design = base.generate(data, LIBRARY, layout)
+    found = checks(design)
+    assert "arm_tray" in design.printed and "arm_tray" in design.animation
+    assert not [i for i, c in found.items() if c.geometric.value == "FAIL"]
+    assert found["arm_hold"].geometric.value == "PASS"

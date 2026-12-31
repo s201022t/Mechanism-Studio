@@ -158,3 +158,29 @@ def test_viewer_motion_matches_the_checked_motion(name):
     else:
         assert moves["finger_lower"]["slide"][0] == pytest.approx(-moves["finger_upper"]["slide"][0])
         assert moves["finger_lower"]["slide"][0] == pytest.approx(result["facts"]["used_stroke_mm"])
+
+
+@pytest.mark.parametrize("target", [{"width_mm": 20, "depth_mm": 20, "height_mm": 30},
+                                    {"shape": "cylinder", "width_mm": 40, "height_mm": 50}])
+def test_lift_tray_keeps_the_object_and_clears_the_lift(target):
+    data = json.loads((ROOT / "examples" / "arm_lift_sg90.json").read_text(encoding="utf-8"))
+    stage_ = arm.generate({**data, "object": target}, load_library())
+    found = {c.id: c for c in stage_["report"].checks}
+    assert "tray" in stage_["printed"]
+    assert not [i for i, c in found.items() if c.geometric.value == "FAIL"]
+    assert found["hold"].geometric.value == "PASS"
+    assert found["drive_force"].status.value == "UNKNOWN" and "N·mm" in found["drive_force"].message
+    assert found["drive_force"].required > data["load_n"]           # the moving parts weigh something too
+
+
+def test_a_tray_without_lips_does_not_count_as_holding():
+    data = json.loads((ROOT / "examples" / "arm_lift_sg90.json").read_text(encoding="utf-8"))
+    target = {"width_mm": 20, "depth_mm": 20, "height_mm": 30}
+    built = arm.generate({**data, "object": target}, load_library(), check=False)["design"]
+    x, y, z = built.facts["holder"]["centre"]
+    lo, hi = kernel.bbox(built.printed["tray"])
+    flat = kernel.cut(built.printed["tray"], [kernel.box(lo[0] - 1, lo[1] - 1, z, hi[0] + 1, hi[1] + 1, hi[2] + 1)])
+    built.printed["tray"] = flat
+    report = Report()
+    arm._check_holder(report, built, target, [], 40.0, 8)
+    assert report.checks[0].geometric.value == "FAIL"

@@ -149,6 +149,22 @@ function numberInput(value, onChange, step = 'any') {
   return input;
 }
 
+// The thing to be handled: shapes the gripper jaws and opening, or the tray of a lift.
+function objectRows(owner) {
+  const shape = el('select', {}, ...[['box', '箱'], ['cylinder', '円柱(立てて置く)']].map(([v, t]) => el('option', { value: v, textContent: t })));
+  shape.value = owner.object?.shape ?? 'box';
+  shape.onchange = () => { (owner.object ??= {}).shape = shape.value; };
+  const rows = [el('label', { className: 'row' }, el('span', { textContent: '対象物の形' }), shape)];
+  for (const [key, label] of [['width_mm', '対象物の幅 mm'], ['depth_mm', '対象物の奥行 mm'], ['height_mm', '対象物の高さ mm'], ['mass_g', '対象物の質量 g']]) {
+    rows.push(el('label', { className: 'row' }, el('span', { textContent: label }), numberInput(owner.object?.[key], (v) => {
+      owner.object ??= {};
+      if (v === undefined) delete owner.object[key]; else owner.object[key] = v;
+      if (!Object.keys(owner.object).length) delete owner.object;
+    })));
+  }
+  return rows;
+}
+
 function renderForm() {
   $('parts').replaceChildren(...(request.components || [{ id: request.servo, count: 1, fixed: true }]).map((entry) => {
     const name = library[entry.id]?.name ?? entry.id;
@@ -169,7 +185,8 @@ function renderForm() {
       input = el('input', { type: 'checkbox', checked: request[key] });
       input.onchange = () => { request[key] = input.checked; };
     } else {
-      input = numberInput(request[key], (v) => { request[key] = v; });
+      input = numberInput(request[key], (v) => { if (v === undefined) delete request[key]; else request[key] = v; });
+      if (key === 'stroke_mm' && request.mechanism === 'gripper') input.placeholder = '対象物から自動';
     }
     return el('label', { className: 'row' }, el('span', { textContent: label }), input);
   });
@@ -220,18 +237,9 @@ function renderForm() {
       if (key === 'stroke_mm' && arm.mechanism === 'gripper') input.placeholder = '対象物から自動';
       rows.push(el('label', { className: 'row' }, el('span', { textContent: CONDITIONS[key] }), input));
     }
-    const shape = el('select', {}, ...[['box', '箱'], ['cylinder', '円柱(立てて置く)']].map(([v, t]) => el('option', { value: v, textContent: t })));
-    shape.value = arm.object?.shape ?? 'box';
-    shape.onchange = () => { (arm.object ??= {}).shape = shape.value; };
-    rows.push(el('label', { className: 'row' }, el('span', { textContent: '対象物の形' }), shape));
-    for (const [key, label] of [['width_mm', '対象物の幅 mm'], ['depth_mm', '対象物の奥行 mm'], ['height_mm', '対象物の高さ mm'], ['mass_g', '対象物の質量 g']]) {
-      rows.push(el('label', { className: 'row' }, el('span', { textContent: label }), numberInput(arm.object?.[key], (v) => {
-        arm.object ??= {};
-        if (v === undefined) delete arm.object[key]; else arm.object[key] = v;
-        if (!Object.keys(arm.object).length) delete arm.object;
-      })));
-    }
+    rows.push(...objectRows(arm));
   }
+  if (request.kind === 'arm' && ['gripper', 'lift'].includes(request.mechanism)) rows.push(...objectRows(request));
   $('conditions').replaceChildren(...rows);
   renderOverrides();
 }

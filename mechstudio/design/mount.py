@@ -51,7 +51,7 @@ class Unit:
         self.bottom = built.facts["plate_bottom"]
         # footprint of everything that stands still, turned to the mounted direction
         static = [s for n, s in self.stage["printed"].items()
-                  if n != "pinion" and n not in getattr(built, "movers", {"crank", "upper_link", "coupler"})]
+                  if n != "pinion" and n not in getattr(built, "movers", {"crank", "upper_link", "coupler", "tray"})]
         static += [i.shape for i in built.instances]
         boxes = [kernel.bbox(kernel.rotate(s, (0, 0, 0), (0, 0, 1), self.turn)) for s in static]
         self.plate = (min(b[0][0] for b in boxes), min(b[0][1] for b in boxes),

@@ -20,10 +20,11 @@ def of(stage: dict) -> dict:
     if "swing_deg" in facts:
         swing = math.radians(facts["swing_deg"])
         d = built.facts["pivot_spacing"]
-        return {"crank": {"turn": {"centre": [0, 0, 0], "axis": y, "from": swing, "to": -swing}},
+        carried = {"orbit": {"arm": [built.facts["link_length"], 0, 0], "axis": y, "from": swing, "to": -swing}}
+        return {**({"tray": carried} if "tray" in built.printed else {}),
+                "crank": {"turn": {"centre": [0, 0, 0], "axis": y, "from": swing, "to": -swing}},
                 "upper_link": {"turn": {"centre": [0, 0, d], "axis": y, "from": swing, "to": -swing}},
-                "coupler": {"orbit": {"arm": [built.facts["link_length"], 0, 0], "axis": y,
-                                      "from": swing, "to": -swing}}}
+                "coupler": carried}
     travel = facts["used_stroke_mm"]
     moves = {name: {"slide": [travel * way, 0, 0]} for name, way in built.movers.items()}
     moves["pinion"] = {"turn": {"centre": [0, 0, 0], "axis": y, "from": 0.0,

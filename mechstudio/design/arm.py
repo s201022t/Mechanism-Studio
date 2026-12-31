@@ -10,6 +10,7 @@ import math
 from ..cad import kernel
 from ..core.verification import Report, Status
 from ..verify import assembly
+from ..verify.competition import PLA_DENSITY
 from . import link, stage
 from .params import DEFAULT_RULES, DesignError, make_rules_only
 
@@ -76,6 +77,35 @@ def _speed(report, p, servo: str, degrees: float, limit) -> None:
                inputs=p.evidence(f"{servo}.speed_s_per_60"))
 
 
+def _check_holder(report, built, target, static, swing: float, steps: int) -> None:
+    """The object stands in the tray, cannot slide out sideways and clears the lift on the way up."""
+    holder = built.facts.get("holder")
+    if not holder:
+        report.add("hold", "昇降部が対象物を保持する", Status.UNKNOWN,
+                   "対象物の寸法(object)が未指定のため、受け皿を作っていません")
+        return
+    x, y, z = holder["centre"]
+    width = float(target["width_mm"])
+    height = float(target.get("height_mm", 20.0))
+    if target.get("shape") == "cylinder":
+        body = kernel.cylinder((x, y, z + 0.02), (0, 0, 1), width / 2, height)
+    else:
+        depth = float(target.get("depth_mm", width))
+        body = kernel.box(x - depth / 2, y - width / 2, z + 0.02, x + depth / 2, y + width / 2, z + 0.02 + height)
+    tray = built.printed["tray"]
+    free = [label for label, move in (("前", (1.5, 0, 0)), ("後", (-1.5, 0, 0)), ("左", (0, 1.5, 0)), ("右", (0, -1.5, 0)))
+            if kernel.interference_volume(kernel.translate(body, move), tray) <= 1e-4]
+    worst = kernel.interference_volume(body, tray)
+    length = built.facts["link_length"]
+    for i in range(steps + 1):
+        a = math.radians(-swing + 2 * swing * i / steps)
+        lifted = kernel.translate(body, (length * (math.cos(a) - 1), 0.0, length * math.sin(a)))
+        worst = max([worst] + [kernel.interference_volume(lifted, s) for s in static])
+    report.add("hold", "受け皿に載せた対象物が横にずれず、昇降で本体に当たらない", not free and worst < 0.05,
+               (f"止まらない向き: {''.join(free)}。" if free else "")
+               + "載せる操作(床から拾う)、傾き、走行の振動は未検査", measured=round(worst, 4), critical=False)
+
+
 def generate_lift(request: dict, library: dict, check: bool = True) -> dict:
     """Parallel four-bar lift: build it and verify it through its whole swing."""
     p, rules = make_rules_only(request, library, ARM_RULES)
@@ -87,7 +117,8 @@ def generate_lift(request: dict, library: dict, check: bool = True) -> dict:
     offset = p.get(servo, "shaft_offset")
     p.require_complete()
     length, swing = link.size(lift, angle_range)
-    built = link.build(servo, tuple(body), offset, request.get("horn"), p, rules, length)
+    target = request.get("object")
+    built = link.build(servo, tuple(body), offset, request.get("horn"), p, rules, length, target)
 
     report = Report()
     printed = built.printed
@@ -98,22 +129,29 @@ def generate_lift(request: dict, library: dict, check: bool = True) -> dict:
                f"リンク長 {length:.1f} mm、揺動 ±{swing:.1f}°", measured=round(reached, 2), required=lift,
                inputs=p.evidence(f"{servo}.angle_range"))
 
+    # the printed parts that rise with the load, as if solid (an upper figure); each link counts half
+    moving = [(n, 1.0 if n in ("coupler", "tray") else 0.5) for n in printed if n in ("coupler", "tray", "crank", "upper_link")]
+    own_g = sum(kernel.volume(printed[n]) * share for n, share in moving) / 1000 * PLA_DENSITY
+    need = None if load is None else load + own_g * 9.81 / 1000
     torque = p.value(servo, "torque")
     if load is None:
         report.add("drive_force", "駆動力", Status.UNKNOWN, "必要荷重 load_n が未指定")
     elif torque is None or torque.value is None:
-        report.add("drive_force", "駆動力", Status.UNKNOWN, "サーボのトルクが未登録", required=load)
+        report.add("drive_force", "駆動力", Status.UNKNOWN,
+                   f"サーボのトルクが未登録。必要トルクは約{need * length / rules['gear_efficiency']:.0f} N·mm"
+                   f"(荷重{load:g} N、中実とした可動部{own_g:.0f} g、効率は仮定値)", required=round(need, 2))
     else:
         force = torque.value * rules["gear_efficiency"] / length
-        report.add("drive_force", "サーボトルクから求めた持上げ力が荷重以上", force >= load,
-                   "リンク水平時(最不利)。自重は含まない", measured=round(force, 2), required=load,
+        report.add("drive_force", "サーボトルクから求めた持上げ力が荷重と自重以上", force >= need,
+                   f"リンク水平時(最不利)。中実とした可動部{own_g:.0f} gを含む", measured=round(force, 2),
+                   required=round(need, 2),
                    inputs=p.evidence(f"{servo}.torque", "rule:gear_efficiency"))
 
     _speed(report, p, servo, 2 * swing, request.get("max_time_s"))
     if check:
         rules_shapes = {f.name: f.shape(rules) for f in built.fasteners}
         static = [printed["frame"], printed["servo_clamp"], built.instances[0].shape]
-        static += [s for n, s in rules_shapes.items() if not n.startswith("coupler:")]
+        static += [s for n, s in rules_shapes.items() if not n.startswith(("coupler:", "tray:"))]
         worst = 0.0
         steps = max(18, int(2 * swing / 5) + 1)
         for _, moved in link.poses(built, swing, steps):
@@ -131,6 +169,7 @@ def generate_lift(request: dict, library: dict, check: bool = True) -> dict:
                     worst = max(worst, kernel.interference_volume(moved[a], moved[b]))
         report.add("motion_clearance", f"揺動全域{steps + 1}姿勢で可動部が干渉しない", worst < 0.05, "刻み点のみの検査",
                    measured=round(worst, 4), required=0, inputs=p.evidence(f"{servo}.height"))
+        _check_holder(report, built, target, static, swing, steps)
         report.add("horn_coupling", "サーボ出力軸とクランクの結合", Status.UNKNOWN, built.facts["horn_note"])
         everything, _ = assembly.bodies_of(built)
         assembly.check_retention(built, report, everything)
