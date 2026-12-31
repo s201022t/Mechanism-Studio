@@ -20,3 +20,6 @@ T00は未完了。108件のテスト合格は製造承認ではない。今回�
 
 ## 運用
 既存AGENTS、T00、T00_AUTONOMOUS_INSTRUCTIONSを維持し、本書の最新レビューを優先。相対パスで作業、通常の実装・調査・テストは逐次承認を求めず自律実行。無料・オフライン運用を維持。破壊的操作・有料サービス・Release公開は別途承認。TASKS/TEST_RESULTS/SESSION_HANDOFFを更新し、mainにコミット・push（force禁止、不要PR/ブランチ禁止）。実測待ちを理由に全作業を停止しない。完了を捏造しない。
+
+## 実機評価の必須証跡
+[HARDWARE_CHECK.md](HARDWARE_CHECK.md) のH01–H15と [HARDWARE_EVALUATION_TEMPLATE.md](HARDWARE_EVALUATION_TEMPLATE.md) を使用する。実機評価セットを生成し、未実施をUNKNOWNとして管理する。実機証跡なしの製造承認は禁止。
