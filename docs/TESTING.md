@@ -10,7 +10,7 @@
 | full | 収集した全テスト(push前に必須) | 5分、最大10分 | `.\.venv\Scripts\python.exe -X utf8 tools\run_tests.py full` |
 | release | full と代表モデル15件 | - | `.\.venv\Scripts\python.exe -X utf8 tools\run_tests.py release` |
 
-目標は暫定です。実測値は [TEST_RESULTS.md](../TEST_RESULTS.md) にあります。
+目標は暫定です。2026-12-31の実測は smoke 8秒、unit 8秒、full 596秒(133件)、代表モデル15件の生成1465秒。実測値は [TEST_RESULTS.md](../TEST_RESULTS.md) にあります。
 
 ## 差分の選び方
 `affected` は変更したファイルから選びます。`cad` `core` `design` `verify` `components` `library/store.py` `jobs/runner.py` など、対応表(`tools/run_tests.py` の `AFFECTS`)にないファイルが1つでも変われば全テストになります。文書だけの変更では何も実行しません。

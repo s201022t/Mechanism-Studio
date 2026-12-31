@@ -5,6 +5,8 @@
 ## 現在地
 T00-4のソフトウェア側の改修を2巡実施(コミット済み)。2巡目は爪を対象物(箱・円柱)に合わせる改修と、上段・板端への配線固定部。結果は TEST_RESULTS.md の「改修前後の比較」、残りは TASKS.md の「T00-4」の表。代表モデル15件は `out/representative/`(zipは `dist/representative_models.zip`)、改修前は `out/baseline_t004/`。実機確認(H01〜H15)は全項目が未実施。
 
+T00-5: テストを高速化した(全テスト3500秒→596秒)。主因は配線固定部の配置だった。`design/clips.py` を変えるときは `tools/fingerprint.py` と `tools/profile_design.py` で確認する。昇降には指定した対象物の受け皿が付く。
+
 ## コードの地図
 | 場所 | 内容 |
 |---|---|
@@ -16,8 +18,9 @@ T00-4のソフトウェア側の改修を2巡実施(コミット済み)。2巡�
 | `tools/` | `build_dist.py`(配布)、`make_representatives.py`(代表モデル15件) |
 
 ## よく使うコマンド
+テストは [docs/TESTING.md](docs/TESTING.md)。
 ```powershell
-.\.venv\Scripts\python.exe -X utf8 -m pytest
+.\.venv\Scripts\python.exe -X utf8 tools\run_tests.py full
 ```
 ```powershell
 .\.venv\Scripts\python.exe -X utf8 tools\make_representatives.py
@@ -25,8 +28,6 @@ T00-4のソフトウェア側の改修を2巡実施(コミット済み)。2巡�
 ```powershell
 .\.venv\Scripts\python.exe -X utf8 tools\build_dist.py --zip
 ```
-
-全テストは約20分、代表モデルは約20分(i5-4670)。
 
 ## 注意
 - 出力(STEP/STL/3MF/画像/配布zip)は `out/`、`dist/` にあり、Gitには入れない。
@@ -36,7 +37,8 @@ T00-4のソフトウェア側の改修を2巡実施(コミット済み)。2巡�
 - 最新コミットは `git log -1`。
 
 ## 次の作業の候補
-1. 昇降の荷の保持部品(対象を拾う高さの決定が必要)、リンク形状、運搬・戻し姿勢の検査。
-2. 80 mmを超える配線区間の支持(部品の上を渡る固定部、結束穴)。
-3. 単体グリッパーの画面に対象物の入力欄を足す。
-4. 開始/展開姿勢の表示、実スライサー確認、実機評価(docs/HARDWARE_CHECK.md)。
+1. 80 mmを超える配線区間の支持(部品の上を渡る固定部、結束穴)と経路の短縮。
+2. 昇降で床から拾う方式(対象物の形状が決まってから)、取得高さと解放姿勢、掃引の連続確認。
+3. ベース・アーム・配線の同時最適化、参照STEPとの再比較。
+4. テスト5分目標: 生成の残りはブーリアンが大半。テスト間で同じ設計を共有する案。
+5. 開始/展開姿勢の表示、実スライサー確認、実機評価(docs/HARDWARE_CHECK.md)。
