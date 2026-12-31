@@ -394,6 +394,7 @@ async function poll() {
   renderCandidates();
   if (state.best && state.best !== selected && !picked) await select(state.best);
   else if (!selected) renderProblems();
+  else if (state.status === 'completed' && !state.best) badge('条件を満たす案はありません', 'bad');
   if (state.status === 'needs_input') {
     badge('入力が必要です', 'bad');
     renderOverrides(state.results.flatMap((r) => r.missing || []));

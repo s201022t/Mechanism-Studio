@@ -100,7 +100,7 @@ def _evaluate(request: dict, library: dict, layout: dict, directory: Path) -> di
     return result
 
 
-def no_solution(results) -> str:
+def no_solution(results, request: dict | None = None) -> str:
     """Why nothing can be offered, and what could be changed."""
     reasons: dict[str, int] = {}
     for result in results:
@@ -113,8 +113,14 @@ def no_solution(results) -> str:
     if not reasons:
         return ""
     top = sorted(reasons.items(), key=lambda item: -item[1])[:3]
+    changes = []
+    if (request or {}).get("symmetry") == "strict":
+        changes.append("左右対称を「対称優先」にする")
+    if (request or {}).get("breadboard_mount") is False:
+        changes.append("「小基板をブレッドボードに載せる」を有効にする")
+    changes.append("部品の個数、トレッド、アームの条件を変える")
     return ("条件を満たす案がありません。多かった理由: " + " / ".join(f"{text}({count}案)" for text, count in top)
-            + "。部品の個数、トレッド、アームの条件を変えてください。")
+            + "。変更の候補: " + "、".join(changes) + "。")
 
 
 def run_arm_job(request: dict, directory: Path, library: dict) -> dict:
@@ -139,7 +145,7 @@ def run_arm_job(request: dict, directory: Path, library: dict) -> dict:
                               "printed_volume_cm3": round(volume / 1000, 1)}}
         clean = report["geometric_fail_count"] == 0
         state.update(status="completed", results=[result], done=1, best=key if clean else None,
-                     message="生成しました" if clean else no_solution([result]))
+                     message="生成しました" if clean else no_solution([result], request))
         if clean:
             search.export_mechanism(stage, request, result, directory / "best")
         color = library[request["servo"]].color
@@ -304,5 +310,5 @@ def run_job(request: dict, directory: Path, *, time_limit: float = 600, max_cand
                    + ("" if best["report"]["approved_for_manufacturing"] else "未検証項目があるため製造承認はできません。"))
         snapshot(status, (message + " " + summary).strip())
     else:
-        snapshot(status, (message + " " + no_solution(results.values())).strip())
+        snapshot(status, (message + " " + no_solution(results.values(), request)).strip())
     return state
