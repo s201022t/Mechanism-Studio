@@ -39,3 +39,6 @@ Read docs/USER_DECISIONS.md first; it supersedes conflicting draft requirements.
 
 ## 2026-12-31 owner review (highest priority for T00)
 Read `docs/T00-4_DESIGN_QUALITY.md` and `docs/T00-4_OWNER_ANSWERS.md` before continuing. Do not mark T00 complete based on tests alone.
+
+## 最新寸法正本
+`docs/COMPONENT_DIMENSION_REGISTER.md` を最優先で読み、旧寸法記録と矛盾する場合は本書を優先。既提供値の再質問禁止。質問待ちで停止しない。
