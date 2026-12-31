@@ -36,3 +36,6 @@ Report in Japanese. Distinguish completed implementation from proposal; state bl
 
 ## Latest owner decisions
 Read docs/USER_DECISIONS.md first; it supersedes conflicting draft requirements. Electrical validation and wiring visualization are out of scope. Use physical cable clearance only. START_CLAUDE.md defines the execution workflow after owner approval. Preserve all reference CAD files.
+
+## 2026-12-31 owner review (highest priority for T00)
+Read `docs/T00-4_DESIGN_QUALITY.md` and `docs/T00-4_OWNER_ANSWERS.md` before continuing. Do not mark T00 complete based on tests alone.
