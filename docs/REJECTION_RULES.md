@@ -109,7 +109,7 @@
 | design/stack.py:119 `generate` | UNKNOWN(入力待ち) | 入力 | 値や指定がないと計算できない |  | トレッド(track_mm)は 40〜600 mm で指定してください |
 | design/stack.py:123 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す。他の配置は探索を続ける | キャスター1個は前後に分けられません |
 | design/stack.py:127 `generate` | UNKNOWN(入力待ち) | 入力 | 値や指定がないと計算できない |  | controller は top / rear / front で指定してください |
-| design/stack.py:133 `generate` | 未分類 | 未分類 |  |  | アームの一体化は、基板を立て、電池を天板に載せない箱型の骨格だけです |
+| design/stack.py:133 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す | アームの一体化は、基板を立て、電池を天板に載せない箱型の骨格だけです |
 | design/stack.py:137 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す | この骨格にない電池の位置です |
 | design/stack.py:139 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す | 上面は制御基板が使っています |
 | design/stack.py:152 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない |  | off-centre gearmotor shafts are not supported yet |
@@ -133,7 +133,7 @@
 | design/stack.py:297 `row` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す。他の配置は探索を続ける | 中央の後ろキャスターが、電池を引き出す道に立ちます |
 | design/stack.py:312 `row` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す。他の配置は探索を続ける | この幅にキャスターが並びきりません |
 | design/stack.py:325 `row` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | キャスターが車軸に近すぎます |
-| design/stack.py:383 `generate` | 未分類 | 未分類 |  |  | アームのねじが天板のねじと重なります |
+| design/stack.py:383 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す | アームのねじが天板のねじと重なります |
 | design/stack.py:405 `generate` | HARD | 必須 | WRO 2026 の開始サイズ(mechstudio/library/rules/) | 大会指定があるときだけ | 大会の開始サイズ {limit[1]} mm を超えます(全長 約{length:.0f} mm) |
 | design/stack.py:619 `generate` | UNKNOWN(入力待ち) | 入力 | 値や指定がないと計算できない |  | line sensor height is unknown |
 | design/stack.py:624 `generate` | HARD(設計値) | 設計値 | 最低地上高 5 mm などの設計規則 | 実機の床と段差で見直す | sensor height {sensor_face:g} mm cannot be mounted under this floor |

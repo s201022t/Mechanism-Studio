@@ -25,7 +25,7 @@ RAISES = [   # (pattern in the raise's source, kind, basis, note)
     (r"connector|端子", *PHYSICAL, "端子の寸法は仮値(未実測)"),
     (r"missing_input|条件|指定してください|required|unknown_component|unknown component", *MISSING, ""),
     (r"大会の開始サイズ", "必須", "WRO 2026 の開始サイズ(mechstudio/library/rules/)", "大会指定があるときだけ"),
-    (r"この骨格にない電池の位置|上面は制御基板|隔壁が入りません|下向きの端子|立てた制御基板が|横向きで入りません|アームの一体化に未対応",
+    (r"この骨格にない電池の位置|上面は制御基板|隔壁が入りません|下向きの端子|立てた制御基板が|横向きで入りません|アームの一体化|アームのねじが天板",
      *UNSUPPORTED, "その配置だけを外す"),
     (r"電池の溝が", "設計値", "最低地上高 5 mm などの設計規則", "実機の床と段差で見直す"),
     (r"controller は top", *MISSING, ""),
