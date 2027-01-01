@@ -4,7 +4,7 @@
 
 Every STL is sliced on its own, in the orientation it was exported in (the slicer
 does not turn it), 0.4 mm nozzle, 0.20 mm Standard, Bambu PLA Basic, supports as
-the preset has them (off). Recorded per part: whether slicing succeeded, the
+the preset has them (off; --support turns automatic supports on). Recorded per part: whether slicing succeeded, the
 filament weight and print time the slicer predicts, and its warnings. This says
 what the slicer says; it is not a print result.
 """
@@ -34,13 +34,15 @@ def flatten(kind: str, name: str) -> dict:
     return merged
 
 
-def presets(folder: Path) -> dict:
+def presets(folder: Path, support: bool = False) -> dict:
     files = {}
     for kind, name in PRESETS.items():
         data = flatten(kind, name)
         data.pop("inherits", None)
         data.pop("include", None)
         data["from"] = "system"
+        if support and kind == "process":          # automatic supports, only to see what they would cost
+            data.update(enable_support="1", support_type="normal(auto)")
         files[kind] = folder / f"{kind}.json"
         files[kind].write_text(json.dumps(data), encoding="utf-8")
     return files
@@ -76,6 +78,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("folders", nargs="+")
     parser.add_argument("--out", required=True)
+    parser.add_argument("--support", action="store_true", help="slice with automatic supports on")
     args = parser.parse_args(argv)
     if not (STUDIO / "bambu-studio.exe").exists():
         print("Bambu Studio is not installed: slicing is UNKNOWN")
@@ -83,7 +86,7 @@ def main(argv=None) -> int:
     report = {"presets": PRESETS, "folders": {}}
     failed = 0
     with tempfile.TemporaryDirectory() as temp:
-        files = presets(Path(temp))
+        files = presets(Path(temp), args.support)
         for folder in args.folders:
             parts = {}
             for stl in sorted(Path(folder).glob("*.stl")):

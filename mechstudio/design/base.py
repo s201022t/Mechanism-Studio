@@ -712,7 +712,8 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
     for index, at_x in enumerate(caster_xs):
         keepout.append(_rect(at_x - reach_c, caster_y - reach_c, at_x + reach_c, caster_y + reach_c))
         if threaded:
-            fixings.append(fixtures.threaded_socket(at_x, caster_y, thread_d, thread_l, caster_h, plate, r))
+            spacer = "caster_spacer" if caster_count == 1 else f"caster_spacer_{index + 1}"
+            fixings.append(fixtures.threaded_socket(at_x, caster_y, thread_d, thread_l, caster_h, plate, r, spacer))
         else:
             fixing = fixtures.caster_socket(at_x, caster_y, caster_d, caster_h, plate_bottom, r, 2)
             if caster_count == 2:
@@ -1192,15 +1193,17 @@ def _apply_split(design: Design, split: dict) -> None:
                            kernel.common(rest, slab(plane - lap / 2, plane + lap / 2 - clear, z_hi=zm - clear / 2))])
         rest = kernel.cut(rest, [slab(-far, plane + lap / 2, z_hi=zm + clear / 2),
                                  slab(-far, plane - lap / 2 + clear)])
-        # half the plate is too thin to hold a screw, so each lap screw gets a boss underneath
-        low = kernel.fuse([low] + [kernel.cylinder((x, y, zb - boss), (0, 0, 1),
-                                                   r["m3_counterbore"] / 2 + r["min_wall"] - 0.5, boss + 0.01)
-                                   for x, y in screws])
-        pieces.append(kernel.cut(low, [kernel.cylinder((x, y, zb - boss - 1), (0, 0, 1), r["m3_pilot"] / 2,
-                                                       zm - zb + boss + 2) for x, y in screws]))
-        cuts = [kernel.cylinder((x, y, zm - 1), (0, 0, 1), r["m3_clearance"] / 2, zt - zm + 2) for x, y in screws]
-        cuts += [kernel.cylinder((x, y, zt), (0, 0, -1), r["m3_counterbore"] / 2, 1.0) for x, y in screws]
-        rest = kernel.cut(rest, cuts)
+        # Half the plate is too thin to hold a screw, so each lap screw gets a boss. It stands on
+        # top, on the upper half, and the screw comes from below: a boss under the plate would be
+        # the lowest thing on it and the whole piece would print hanging in the air.
+        rest = kernel.fuse([rest] + [kernel.cylinder((x, y, zt - 0.01), (0, 0, 1),
+                                                     r["m3_counterbore"] / 2 + r["min_wall"] - 0.5, boss + 0.01)
+                                     for x, y in screws])
+        rest = kernel.cut(rest, [kernel.cylinder((x, y, zm - 1), (0, 0, 1), r["m3_pilot"] / 2,
+                                                 zt - zm + boss + 2) for x, y in screws])
+        cuts = [kernel.cylinder((x, y, zb - 1), (0, 0, 1), r["m3_clearance"] / 2, zm - zb + 2) for x, y in screws]
+        cuts += [kernel.cylinder((x, y, zb), (0, 0, 1), r["m3_counterbore"] / 2, 1.0) for x, y in screws]
+        pieces.append(kernel.cut(low, cuts))
     pieces.append(rest)
 
     ends = ("base_left", "base_right") if axis == 0 else ("base_rear", "base_front")
@@ -1211,8 +1214,8 @@ def _apply_split(design: Design, split: dict) -> None:
     for name in names:
         design.part_info[name] = {"stage": 0, "removal": ()}
     for i, (x, y) in enumerate(split["screws"]):
-        design.fasteners.append(Fastener(f"split:screw_{i + 1}", (x, y, zt - 1.0), (0, 0, -1),
-                                         fixtures.standard_length(zt - 1.0 - zb + boss), 0))
+        design.fasteners.append(Fastener(f"split:screw_{i + 1}", (x, y, zb + 1.0), (0, 0, 1),
+                                         fixtures.standard_length(zt - zb - 1.0 + boss), 0))
 
 
 def _frange(start: float, stop: float, step: float):

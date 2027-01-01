@@ -64,7 +64,8 @@ def test_controller_holes_match_datasheet(design):
 
 
 def test_purchased_parts_are_not_printed(design):
-    structures = ("base_", "wheel_left", "wheel_right", "wheel_cover_", "controller_deck", "clip_", "spacer_", "shim_")
+    structures = ("base_", "wheel_left", "wheel_right", "wheel_cover_", "controller_deck", "clip_", "spacer_", "shim_",
+                  "caster_spacer")
     assert all(name.startswith(structures) for name in design.printed), sorted(design.printed)
 
 

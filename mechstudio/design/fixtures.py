@@ -204,14 +204,31 @@ def hexagon(centre, axis: str, flats: float, length: float):
     return result
 
 
-def threaded_socket(cx, cy, thread, length, height, plate, rules) -> Fixing:
-    """A boss under the plate with a blind pilot that a screw-in caster threads into."""
+SPACER_FROM = 0.4        # mm; from two print layers up, the gap under the plate is a part of its own
+
+
+def threaded_socket(cx, cy, thread, length, height, plate, rules, name: str = "caster_spacer") -> Fixing:
+    """A blind pilot that a screw-in caster threads into, with a washer setting its height.
+
+    The washer is a separate part: fused to the plate it would be the lowest thing on
+    it and the whole plate would print hanging in the air. The caster clamps it, and
+    so has that much less thread in the plate.
+    """
     z0, z1 = plate
-    add = [kernel.cylinder((cx, cy, height), (0, 0, 1), thread / 2 + 4.0, z0 - height + 0.01)]
+    outer = thread / 2 + 4.0
+    add, parts, info, start = [], {}, {}, height
+    if z0 - height >= SPACER_FROM:
+        parts[name] = kernel.cut(kernel.cylinder((cx, cy, height), (0, 0, 1), outer, z0 - height),
+                                 [kernel.cylinder((cx, cy, height - 1), (0, 0, 1), thread / 2 + FIT / 2,
+                                                  z0 - height + 2)])
+        info[name] = {"stage": 1.9, "removal": ((0, 0, -40),)}      # before the caster that clamps it
+        start = z0
+    else:
+        add.append(kernel.cylinder((cx, cy, height), (0, 0, 1), outer, z0 - height + 0.01))
     if height + length > z1:             # a collar above the plate covers the end of the thread
         add.append(kernel.cylinder((cx, cy, z1 - 0.01), (0, 0, 1), thread / 2 + 2.0, height + length - z1 + 0.5))
-    return Fixing(add=add, cut=[kernel.cylinder((cx, cy, height - 0.01), (0, 0, 1),
-                                                thread / 2 - 0.5, length + 0.01)])
+    return Fixing(add=add, parts=parts, info=info, cut=[kernel.cylinder((cx, cy, start - 0.01), (0, 0, 1),
+                                                             thread / 2 - 0.5, height + length - start + 0.01)])
 
 
 def board_screw_mount(name, cx, hole_y, front_y, half_x, face, board_t, height, plate, rules) -> Fixing:

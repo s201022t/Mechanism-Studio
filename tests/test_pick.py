@@ -66,6 +66,12 @@ def test_on_the_robot_it_passes_and_the_check_sees_jaws_that_miss():
     assert found["arm_grasp"].geometric.value == found["arm_carry"].geometric.value == "PASS"
     assert found["wro_start_size"].geometric.value == "PASS"
     assert not report.approved_for_manufacturing
+    # nothing under a plate lifts it off the bed: only screw recesses and the lap tongue hang
+    from mechstudio.cad import printfiles
+    hanging = {n: printfiles.overhang(*printfiles.welded(s))[0]
+               for n, s in design.printed.items() if n.startswith("base_")}
+    assert hanging["base_rear"] < 600 and hanging["base_front"] < 2500, hanging
+    assert "caster_spacer" in design.printed
     # negative control: with the jaws closing too little the robot-level check must say so
     design.facts["arm"]["pick"]["travel"] -= 2.0
     assert {c.id: c for c in verify(design).checks}["arm_grasp"].geometric.value == "FAIL"
