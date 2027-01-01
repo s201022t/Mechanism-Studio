@@ -377,8 +377,8 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
     if plate_bottom < r["min_ground_clearance"]:
         raise DesignError(f"ground clearance {plate_bottom:.1f} mm is below the rule; use a larger wheel "
                           f"or a thinner plate", "no_solution")
-    # the leads leave towards the controller; the other way round they cannot always get past it
-    plug = motor_plug(request, layout, "front" if layout.get("controller") == "front" else "rear")
+    # with the controller at the back the leads cannot always get past it from the front
+    plug = motor_plug(request, layout, "rear" if layout.get("controller") == "rear" else "front")
     if motor_gap < 1.0:                      # the plugs are inside the 56.5 mm; only the cans must not meet
         raise DesignError(f"左右のモータの後端が当たります(トレッド track_mm を {1.0 - motor_gap:.1f} mm 以上広げてください)",
                           "no_solution")

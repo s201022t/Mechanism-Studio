@@ -78,67 +78,68 @@
 | design/base.py:359 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない |  | off-centre gearmotor shafts are not supported yet |
 | design/base.py:362 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない |  | motor screw M{thread:g} is not supported (M3 or M2.5) |
 | design/base.py:378 `generate` | HARD(設計値) | 設計値 | 最低地上高 5 mm などの設計規則 | 実機の床と段差で見直す | ground clearance {plate_bottom:.1f} mm is below the rule; use a larger wheel " f"or a thin |
-| design/base.py:382 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない |  | 左右のモータの後端が当たります(トレッドを {1.0 - motor_gap:.1f} mm 以上広げてください) |
-| design/base.py:385 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | motor screw counterbores would break into the boss hole |
-| design/base.py:387 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | caster height {caster_h:g} mm exceeds the plate underside {plate_bottom:.1f} mm |
-| design/base.py:391 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | the coupler cannot hold the axle screw beyond the motor shaft |
-| design/base.py:393 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | rim diameter {rim_d:g} mm cannot be printed inside a {wheel_d:g} mm tyre |
-| design/base.py:422 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す。他の配置は探索を続ける | an upper level exists only with the controller on it |
-| design/base.py:552 `place_sensors` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない |  | all line sensors must be the same part |
-| design/base.py:560 `place_sensors` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | line sensors overlap at this pitch |
-| design/base.py:563 `place_sensors` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | line sensor array is wider than the base |
-| design/base.py:572 `place_sensors` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | line sensor does not fit under the plate |
-| design/base.py:594 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す。他の配置は探索を続ける | the base is too narrow for two casters |
-| design/base.py:642 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | the arm's screws collide with parts under the plate |
-| design/base.py:671 `generate` | HARD | 必須 | WRO 2026 の開始サイズ(mechstudio/library/rules/) | 大会指定があるときだけ | 大会の開始サイズ {limit[1]} mm を超えます(全長 約{overall:.0f} mm) |
-| design/base.py:769 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す。他の配置は探索を続ける | a board without mounting holes cannot go on the deck yet |
-| design/base.py:826 `generate` | UNKNOWN(入力待ち) | 入力 | 値や指定がないと計算できない |  | line sensor height is unknown |
-| design/base.py:832 `generate` | HARD(設計値) | 設計値 | 最低地上高 5 mm などの設計規則 | 実機の床と段差で見直す | sensor height {sensor_face:g} mm is outside the usable range |
-| design/base.py:834 `generate` | HARD(設計値) | 設計値 | 最低地上高 5 mm などの設計規則 | 実機の床と段差で見直す | sensor height {sensor_face:g} mm leaves no room for its spacer |
-| design/base.py:856 `generate` | HARD(設計値) | 設計値 | 最低地上高 5 mm などの設計規則 | 実機の床と段差で見直す | sensor height {wanted:g} mm is not reachable under this plate |
-| design/base.py:927 `generate` | UNKNOWN(入力待ち) | 入力 | 値や指定がないと計算できない |  | extension_standard must be 'lego' or 'm3' |
-| design/base.py:1017 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | controller deck is wider than the base |
-| design/base.py:1027 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | deck pillar collides with a board standoff |
-| design/base.py:1237 `_plan_split` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | no split line leaves room for two lap screws |
-| design/base.py:1307 `layouts` | UNKNOWN(入力待ち) | 入力 | 値や指定がないと計算できない |  | architecture must be 'plate |
+| design/base.py:383 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない |  | 左右のモータの後端が当たります(トレッド track_mm を {1.0 - motor_gap:.1f} mm 以上広げてください) |
+| design/base.py:386 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | motor screw counterbores would break into the boss hole |
+| design/base.py:388 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | caster height {caster_h:g} mm exceeds the plate underside {plate_bottom:.1f} mm |
+| design/base.py:392 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | the coupler cannot hold the axle screw beyond the motor shaft |
+| design/base.py:394 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | rim diameter {rim_d:g} mm cannot be printed inside a {wheel_d:g} mm tyre |
+| design/base.py:423 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す。他の配置は探索を続ける | an upper level exists only with the controller on it |
+| design/base.py:553 `place_sensors` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない |  | all line sensors must be the same part |
+| design/base.py:561 `place_sensors` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | line sensors overlap at this pitch |
+| design/base.py:564 `place_sensors` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | line sensor array is wider than the base |
+| design/base.py:573 `place_sensors` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | line sensor does not fit under the plate |
+| design/base.py:595 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す。他の配置は探索を続ける | the base is too narrow for two casters |
+| design/base.py:643 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | the arm's screws collide with parts under the plate |
+| design/base.py:672 `generate` | HARD | 必須 | WRO 2026 の開始サイズ(mechstudio/library/rules/) | 大会指定があるときだけ | 大会の開始サイズ {limit[1]} mm を超えます(全長 約{overall:.0f} mm) |
+| design/base.py:770 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す。他の配置は探索を続ける | a board without mounting holes cannot go on the deck yet |
+| design/base.py:827 `generate` | UNKNOWN(入力待ち) | 入力 | 値や指定がないと計算できない |  | line sensor height is unknown |
+| design/base.py:833 `generate` | HARD(設計値) | 設計値 | 最低地上高 5 mm などの設計規則 | 実機の床と段差で見直す | sensor height {sensor_face:g} mm is outside the usable range |
+| design/base.py:835 `generate` | HARD(設計値) | 設計値 | 最低地上高 5 mm などの設計規則 | 実機の床と段差で見直す | sensor height {sensor_face:g} mm leaves no room for its spacer |
+| design/base.py:857 `generate` | HARD(設計値) | 設計値 | 最低地上高 5 mm などの設計規則 | 実機の床と段差で見直す | sensor height {wanted:g} mm is not reachable under this plate |
+| design/base.py:928 `generate` | UNKNOWN(入力待ち) | 入力 | 値や指定がないと計算できない |  | extension_standard must be 'lego' or 'm3' |
+| design/base.py:1018 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | controller deck is wider than the base |
+| design/base.py:1028 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | deck pillar collides with a board standoff |
+| design/base.py:1238 `_plan_split` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | no split line leaves room for two lap screws |
+| design/base.py:1308 `layouts` | UNKNOWN(入力待ち) | 入力 | 値や指定がないと計算できない |  | architecture must be 'plate |
 | design/mount.py:38 `__init__` | UNKNOWN(入力待ち) | 入力 | 値や指定がないと計算できない |  | the arm has no mount: {wanted.get('servo |
 | design/mount.py:46 `__init__` | UNKNOWN(入力待ち) | 入力 | 値や指定がないと計算できない |  | arm.direction must be 'forward' or 'side' |
 | design/pick.py:68 `generate` | UNKNOWN(入力待ち) | 入力 | 値や指定がないと計算できない |  | servo and lift_mm (5..150) are required |
 | design/pick.py:70 `generate` | UNKNOWN(入力待ち) | 入力 | 値や指定がないと計算できない |  | つかむ対象の寸法(object の幅と高さ)が必要です |
 | design/pick.py:79 `gripper_with` | UNKNOWN(入力待ち) | 入力 | 値や指定がないと計算できない |  | the gripper has no mount: {servo}.shaft_offset is unknown |
-| design/stack.py:118 `generate` | UNKNOWN(入力待ち) | 入力 | 値や指定がないと計算できない |  | トレッド(track_mm)は 40〜600 mm で指定してください |
-| design/stack.py:121 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す | 中央積層の骨格はアームの一体化に未対応です(アーム付きは板の配置で生成します) |
-| design/stack.py:124 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す。他の配置は探索を続ける | キャスター1個は前後に分けられません |
-| design/stack.py:128 `generate` | UNKNOWN(入力待ち) | 入力 | 値や指定がないと計算できない |  | controller は top / rear / front で指定してください |
-| design/stack.py:132 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す | この骨格にない電池の位置です |
-| design/stack.py:134 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す | 上面は制御基板が使っています |
-| design/stack.py:147 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない |  | off-centre gearmotor shafts are not supported yet |
-| design/stack.py:149 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない |  | motor screw M{thread:g} is not supported (M3 or M2.5) |
-| design/stack.py:151 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない |  | 中央積層の骨格は、固定穴のある制御基板が必要です |
-| design/stack.py:153 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない |  | 中央積層の骨格は、ネジ固定のラインセンサが必要です |
-| design/stack.py:176 `generate` | HARD(設計値) | 設計値 | 最低地上高 5 mm などの設計規則 | 実機の床と段差で見直す | 電池の溝が最低地上高を下回ります |
-| design/stack.py:179 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | モータの間 {motor_gap:.1f} mm に電池が入りません(トレッドを " f"{2 * across_w + 0.5 - motor_gap:.1f} mm 以上広げて |
-| design/stack.py:187 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す | モータの間 {motor_gap:.1f} mm に隔壁が入りません |
-| design/stack.py:189 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない | 端子の寸法は仮値(未実測) | 下向きの端子は床板に当たります |
-| design/stack.py:191 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | caster height exceeds the plate underside |
-| design/stack.py:193 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | キャスターのねじが床に届きません |
-| design/stack.py:197 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | the coupler cannot hold the axle screw beyond the motor shaft |
-| design/stack.py:199 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | rim diameter {rim_d:g} mm cannot be printed inside a {wheel_d:g} mm tyre |
-| design/stack.py:204 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない |  | 制御基板の固定穴が左右の側壁に届く幅です(トレッドを広げてください) |
-| design/stack.py:222 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない |  | all line sensors must be the same part |
-| design/stack.py:225 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | line sensors overlap at this pitch |
-| design/stack.py:228 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | line sensor array is wider than the base |
-| design/stack.py:240 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す | 立てた制御基板が左右の側壁の間に入りません |
-| design/stack.py:256 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す | 電池が左右の側壁の間に横向きで入りません |
-| design/stack.py:292 `row` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す。他の配置は探索を続ける | 中央の後ろキャスターが、電池を引き出す道に立ちます |
-| design/stack.py:307 `row` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す。他の配置は探索を続ける | この幅にキャスターが並びきりません |
-| design/stack.py:320 `row` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | キャスターが車軸に近すぎます |
-| design/stack.py:363 `generate` | HARD | 必須 | WRO 2026 の開始サイズ(mechstudio/library/rules/) | 大会指定があるときだけ | 大会の開始サイズ {limit[1]} mm を超えます(全長 約{length:.0f} mm) |
-| design/stack.py:579 `generate` | UNKNOWN(入力待ち) | 入力 | 値や指定がないと計算できない |  | line sensor height is unknown |
-| design/stack.py:584 `generate` | HARD(設計値) | 設計値 | 最低地上高 5 mm などの設計規則 | 実機の床と段差で見直す | sensor height {sensor_face:g} mm cannot be mounted under this floor |
-| design/stack.py:650 `generate` | UNKNOWN(入力待ち) | 入力 | 値や指定がないと計算できない |  | extension_standard must be 'lego' or 'm3' |
-| design/stack.py:762 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない |  | a second board with screw holes is not supported on this frame |
-| design/stack.py:802 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す。他の配置は探索を続ける | 基板の固定穴が近すぎて前後の横梁に分けられません |
+| design/stack.py:119 `generate` | UNKNOWN(入力待ち) | 入力 | 値や指定がないと計算できない |  | トレッド(track_mm)は 40〜600 mm で指定してください |
+| design/stack.py:123 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す。他の配置は探索を続ける | キャスター1個は前後に分けられません |
+| design/stack.py:127 `generate` | UNKNOWN(入力待ち) | 入力 | 値や指定がないと計算できない |  | controller は top / rear / front で指定してください |
+| design/stack.py:133 `generate` | 未分類 | 未分類 |  |  | アームの一体化は、基板を立て、電池を天板に載せない箱型の骨格だけです |
+| design/stack.py:137 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す | この骨格にない電池の位置です |
+| design/stack.py:139 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す | 上面は制御基板が使っています |
+| design/stack.py:152 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない |  | off-centre gearmotor shafts are not supported yet |
+| design/stack.py:154 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない |  | motor screw M{thread:g} is not supported (M3 or M2.5) |
+| design/stack.py:156 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない |  | 中央積層の骨格は、固定穴のある制御基板が必要です |
+| design/stack.py:158 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない |  | 中央積層の骨格は、ネジ固定のラインセンサが必要です |
+| design/stack.py:181 `generate` | HARD(設計値) | 設計値 | 最低地上高 5 mm などの設計規則 | 実機の床と段差で見直す | 電池の溝が最低地上高を下回ります |
+| design/stack.py:184 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | モータの間 {motor_gap:.1f} mm に電池が入りません(トレッドを " f"{2 * across_w + 0.5 - motor_gap:.1f} mm 以上広げて |
+| design/stack.py:192 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す | モータの間 {motor_gap:.1f} mm に隔壁が入りません |
+| design/stack.py:194 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない | 端子の寸法は仮値(未実測) | 下向きの端子は床板に当たります |
+| design/stack.py:196 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | caster height exceeds the plate underside |
+| design/stack.py:198 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | キャスターのねじが床に届きません |
+| design/stack.py:202 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | the coupler cannot hold the axle screw beyond the motor shaft |
+| design/stack.py:204 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | rim diameter {rim_d:g} mm cannot be printed inside a {wheel_d:g} mm tyre |
+| design/stack.py:209 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない |  | 制御基板の固定穴が左右の側壁に届く幅です(トレッドを広げてください) |
+| design/stack.py:227 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない |  | all line sensors must be the same part |
+| design/stack.py:230 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | line sensors overlap at this pitch |
+| design/stack.py:233 `generate` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | line sensor array is wider than the base |
+| design/stack.py:245 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す | 立てた制御基板が左右の側壁の間に入りません |
+| design/stack.py:261 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す | 電池が左右の側壁の間に横向きで入りません |
+| design/stack.py:297 `row` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す。他の配置は探索を続ける | 中央の後ろキャスターが、電池を引き出す道に立ちます |
+| design/stack.py:312 `row` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す。他の配置は探索を続ける | この幅にキャスターが並びきりません |
+| design/stack.py:325 `row` | HARD | 物理 | 部品や印刷物が重なる・入らない・固定できない |  | キャスターが車軸に近すぎます |
+| design/stack.py:383 `generate` | 未分類 | 未分類 |  |  | アームのねじが天板のねじと重なります |
+| design/stack.py:405 `generate` | HARD | 必須 | WRO 2026 の開始サイズ(mechstudio/library/rules/) | 大会指定があるときだけ | 大会の開始サイズ {limit[1]} mm を超えます(全長 約{length:.0f} mm) |
+| design/stack.py:619 `generate` | UNKNOWN(入力待ち) | 入力 | 値や指定がないと計算できない |  | line sensor height is unknown |
+| design/stack.py:624 `generate` | HARD(設計値) | 設計値 | 最低地上高 5 mm などの設計規則 | 実機の床と段差で見直す | sensor height {sensor_face:g} mm cannot be mounted under this floor |
+| design/stack.py:690 `generate` | UNKNOWN(入力待ち) | 入力 | 値や指定がないと計算できない |  | extension_standard must be 'lego' or 'm3' |
+| design/stack.py:807 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない |  | a second board with screw holes is not supported on this frame |
+| design/stack.py:847 `generate` | 生成器の制限 | 未対応 | 生成器がその形を作れない。物理的に不可能という意味ではない | その配置だけを外す。他の配置は探索を続ける | 基板の固定穴が近すぎて前後の横梁に分けられません |
 | verify/competition.py:28 `selected` | UNKNOWN(入力待ち) | 入力 | 値や指定がないと計算できない |  | 大会規定の指定が不明です: {name} |
 
 ## 検査(report.add)
