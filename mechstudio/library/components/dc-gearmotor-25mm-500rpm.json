@@ -22,11 +22,11 @@
       "note": "approximate"
     },
     "motor_length": {
-      "value": 31.0,
+      "value": 37.5,
       "unit": "mm",
-      "confidence": "user_reported",
-      "source": "docs/INITIAL_COMPONENTS.md (owner-provided image / statement)",
-      "note": ""
+      "confidence": "derived",
+      "source": "docs/COMPONENT_DIMENSION_REGISTER.md 2027-01-01: owner's total of about 56.5 mm without the shaft, less the 19 mm gearbox",
+      "note": "motor can with encoder; not measured on its own. Whether the plug is inside the 56.5 mm is not known"
     },
     "shaft_diameter": {
       "value": 4.0,

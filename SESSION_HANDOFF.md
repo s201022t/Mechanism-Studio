@@ -19,6 +19,8 @@ T00-10: アーム搭載時に `sensors: inner`(ラインセンサを小基板の
 
 指示書のT00-6(骨格再設計): 中央積層の骨格 `design/stack.py` を追加(箱型・横梁)。`request.architecture` は plate / stack / auto。評価は `jobs/ratings.py`、保存先は `user_ratings/`(Gitに入れない)。比較は `reports/t00-6/`(`tools/compare_views.py`)。**次はアーム一体の骨格**(現状アーム付きは板の配置)。試した版は、コントローラの前にアームを置くと全長が25〜40 mm伸びたので、側枠にアーム台を渡すなど置き方から見直す。ほかに体積78→75 cm³、配線の固定部、所有者の評価の反映。
 
+T00-7(指示 `docs/T00-7_WRO_PRACTICAL_REDESIGN.md`)実施中: モータ56.5mm、中央積層は電池をモータ後ろへ横置き+隔壁(`design/stack.py`)、キャスター1〜6、質量の幅による重心・支持・転倒余裕(`design/stability.py`)。残り: 棄却ルール一覧、部品の寸法図、前後比較、アーム一体、側面積層(縦置き基板)。
+
 ## コードの地図
 | 場所 | 内容 |
 |---|---|

@@ -11,6 +11,7 @@ DEFAULT_DIR = Path(__file__).parent / "components"
 CONFIDENCE = frozenset({
     "datasheet", "measured", "prototype_verified",          # can support PASS
     "user_reported", "listing", "identity_candidate",       # cannot
+    "derived",                                              # worked out from other values: cannot
     "drawing_reading", "planning", "assumed", "design_rule", "unknown",
 })
 CATEGORIES = frozenset({"controller", "motor", "wheel", "servo", "sensor", "adc", "battery",
@@ -98,8 +99,22 @@ def parse_component(data: dict) -> Component:
 def load_library(directory: Path | str | None = None) -> dict[str, Component]:
     """One directory, or by default the shipped parts overlaid with the user's."""
     if directory is None:
-        return {**_read_dir(DEFAULT_DIR), **_read_dir(user_dir())}
+        shipped, own = _read_dir(DEFAULT_DIR), _read_dir(user_dir())
+        return {**shipped, **{i: _updated(c, shipped.get(i)) for i, c in own.items()}}
     return _read_dir(directory)
+
+
+# Shipped defaults that were later corrected. A user record still holding exactly
+# the old value at the old evidence level never chose it, so it follows the correction.
+RETIRED = {("dc-gearmotor-25mm-500rpm", "motor_length"): (31.0, "user_reported")}
+
+
+def _updated(own: Component, shipped: Component | None) -> Component:
+    for (component_id, name), (value, confidence) in RETIRED.items():
+        found = own.params.get(name)
+        if own.id == component_id and shipped and found and (found.value, found.confidence) == (value, confidence):
+            own.params[name] = shipped.params[name]
+    return own
 
 
 def _read_dir(directory: Path | str) -> dict[str, Component]:

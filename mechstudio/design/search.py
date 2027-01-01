@@ -51,6 +51,15 @@ def liking(layout: dict, preferences: dict | None) -> float:
     return 0.0 if rated is None else PREFERENCE_MM * (float(rated) - 3.0)
 
 
+STEADY_MM = 10.0        # a worst-case margin below this counts against a design, millimetre for millimetre
+
+
+def shakiness(metrics: dict) -> float:
+    """Length-equivalent penalty for standing close to tipping: a preference, not a limit."""
+    found = metrics.get("stability")
+    return 0.0 if not found else min(60.0, max(0.0, STEADY_MM - found["margin_mm"]))
+
+
 def score(result: dict, priority: str = "size", preferences: dict | None = None) -> tuple:
     """Lower is better. Failures always outrank size and weight preferences.
 
@@ -58,7 +67,7 @@ def score(result: dict, priority: str = "size", preferences: dict | None = None)
     otherwise equal designs, better supported wires come before a little less plastic.
     """
     report, m = result["report"], result["metrics"]
-    first, second = m["size_mm"][1] - liking(result.get("layout", {}), preferences), m["part_count"]
+    first, second = m["size_mm"][1] - liking(result.get("layout", {}), preferences) + shakiness(m), m["part_count"]
     if priority == "parts":
         first, second = second, first
     return (report["geometric_fail_count"], first, second, m.get("unsupported_mm", 0.0),
@@ -114,7 +123,8 @@ def evaluate(request: dict, library: dict, layout: dict) -> tuple[dict, base.Des
         result.update(status="error", kind="geometry", message=str(error), missing=[])
         return result, None
     result.update(status="ok", signature=geometry_signature(design), report=report.to_dict(),
-                  metrics={**metrics(design), "unsupported_mm": unsupported_wire(report)}, facts={k: v for k, v in design.facts.items() if k != "fender_screws"})
+                  metrics={**metrics(design), "unsupported_mm": unsupported_wire(report),
+                           "stability": getattr(design, "stability", None)}, facts={k: v for k, v in design.facts.items() if k != "fender_screws"})
     return result, design
 
 

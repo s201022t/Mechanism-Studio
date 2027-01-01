@@ -1,6 +1,6 @@
 // Part library editor: add, edit, duplicate, delete and STEP import.
 const CATEGORY = { controller: '制御基板', motor: 'モータ', wheel: 'タイヤ', servo: 'サーボ', sensor: 'センサ基板', adc: 'ADC基板', battery: '電池', caster: 'キャスター', breadboard: 'ブレッドボード', mechanical: '機構部品', printer: '造形機' };
-const CONFIDENCE = { measured: '実測した', datasheet: '公式資料', prototype_verified: '試作で確認', drawing_reading: '図面・CAD読取り', listing: '販売ページ', user_reported: '利用者申告', identity_candidate: '同一品候補', planning: '仮値', assumed: '仮定', design_rule: '設計規則', unknown: '不明' };
+const CONFIDENCE = { measured: '実測した', datasheet: '公式資料', prototype_verified: '試作で確認', drawing_reading: '図面・CAD読取り', listing: '販売ページ', user_reported: '利用者申告', derived: '導出値', identity_candidate: '同一品候補', planning: '仮値', assumed: '仮定', design_rule: '設計規則', unknown: '不明' };
 const ORIGIN = { builtin: '同梱', user: '追加', override: '変更あり' };
 const BOX = ['length_x', 'length_y', 'height'];
 const BOARD = ['board_x', 'board_y', 'board_thickness', 'component_height', 'underside_height', 'hole_pitch_x', 'hole_pitch_y', 'hole_pattern_offset_x', 'hole_pattern_offset_y'];

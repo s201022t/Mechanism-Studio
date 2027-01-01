@@ -33,6 +33,9 @@ class Port:
 
 def port_specs(design, component_id: str) -> dict:
     specs = {p["name"]: dict(p) for p in design.params.component(component_id).ports}
+    fitted = getattr(design, "facts", {}).get("port_overrides", {})     # how this frame needs a plug to leave
+    for name, change in fitted.get(component_id, {}).items():
+        specs.setdefault(name, {"name": name}).update(change)
     for key, change in (design.request.get("ports") or {}).items():
         owner, _, name = key.rpartition(".")
         if owner == component_id:

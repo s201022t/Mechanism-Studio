@@ -11,6 +11,7 @@ from dataclasses import replace
 
 from ..cad import features, kernel
 from ..core.verification import Report, Status
+from ..design import stability
 from ..design.base import Design
 from . import assembly, competition, wiring
 
@@ -379,6 +380,9 @@ def verify(design: Design) -> Report:
                    f"経路を塞ぐ: {hits}" if hits else "開口の直上直下のみ検査",
                    required=[w, h], inputs=p.evidence(f"{mid}.connector_width", f"{mid}.connector_height"))
     wiring.check_routes(design, report, everything)
+    if design.facts.get("port_overrides"):
+        report.add("motor_plug_direction", "モータの端子が根元で上へ出せる", Status.UNKNOWN,
+                   "隔壁があるため、軸方向に伸びる端子は入りません。端子の位置と向きを実物で確認してください")
 
     # ground, contact, support
     lows = {n: kernel.bbox(s)[0][2] for n, s in printed.items()     # the wheels touch the ground by design
@@ -394,16 +398,22 @@ def verify(design: Design) -> Report:
     report.add("ground_contact", "左右タイヤと全キャスターが接地", all(abs(v) < 0.01 for v in contact.values()),
                measured=contact, inputs=p.evidence(f"{caster_id}.height", f"{tire_id}.outer_diameter"))
 
-    weighted = [(kernel.volume(i.shape), kernel.center_of_volume(i.shape)) for i in design.instances if i.role != "tire"]
-    weighted += [(kernel.volume(s), kernel.center_of_volume(s)) for n, s in printed.items() if n.startswith("arm_")]
-    total = sum(w for w, _ in weighted)
-    cy = sum(w * c[1] for w, c in weighted) / total
-    caster_y = design.instance("caster")[0].pose["centre"][1]      # two casters sit side by side
-    inside = min(0.0, caster_y) <= cy <= max(0.0, caster_y)
-    report.add("support_balance", "重心が車輪とキャスターの支持範囲内(体積重心による目安)",
-               Status.UNKNOWN if inside else Status.FAIL,
-               f"体積重心 y={cy:.1f} mm(質量が未登録なので重心は未確定)", measured=round(cy, 2),
-               required=sorted([0.0, caster_y]))
+    stable = stability.evaluate(design)
+    design.stability = stable
+    every_mass_known = stable["measured_parts"] == stable["parts"]
+    mass_text = f"質量 {stable['mass_g'][0]}〜{stable['mass_g'][1]} g(実測 {stable['measured_parts']}/{stable['parts']} 点)"
+    report.add("support_balance", "重心が車輪とキャスターの支持範囲内(静止時)",
+               Status.FAIL if stable["tips"] else
+               (Status.PASS if every_mass_known and stable["margin_mm"] > 0 else Status.UNKNOWN),
+               f"最悪の転倒余裕 {stable['margin_mm']:.1f} mm。{mass_text}", measured=stable["margin_mm"], required=0.0)
+    limits = stable["tip_limit_ms2"]
+    report.add("dynamic_stability", "急発進・急停止・旋回で倒れない", Status.UNKNOWN,
+               f"倒れない加速度の上限: 急発進 {limits['forward_start']}、急停止 {limits['sudden_stop']}、"
+               f"旋回 {min(limits['turn_left'], limits['turn_right'])} m/s²。走行時の加速度は未指定",
+               measured=limits)
+    if len(design.instance("caster")) > 1:
+        report.add("caster_contact", "全ての接地点が同時に床に触れる", Status.UNKNOWN,
+                   "接地点が3点を超えると、取付の高さの差で駆動輪が浮くことがあります。実物で確認してください")
 
     _check_breadboard(design, report)
 

@@ -137,8 +137,8 @@ def selection(request: dict, params: Params) -> dict[str, list[str]]:
             raise DesignError(f"ベースには{label}が1個必要です(指定: {len(roles.get(role, []))}個)",
                               "missing_input", [role])
     casters = roles.get("caster", [])
-    if not 1 <= len(casters) <= 2 or len(set(casters)) != 1:
-        raise DesignError(f"キャスターは同じものを1個か2個指定してください(指定: {len(casters)}個)",
+    if not 1 <= len(casters) <= 6 or len(set(casters)) != 1:
+        raise DesignError(f"キャスターは同じものを1〜6個指定してください(指定: {len(casters)}個)",
                           "missing_input", ["caster"])
     if roles.get("servo"):
         raise DesignError("サーボはアームの条件で指定します(ベースの部品には入れられません)", "no_solution")
@@ -317,6 +317,8 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
     shaft_d, flat_t = p.get(motor, "shaft_diameter"), p.get(motor, "dflat_thickness")
     caster_h, caster_d = p.get(caster, "height"), p.get(caster, "body_diameter")
     threaded = "thread_diameter" in p.component(caster).params
+    if len(roles["caster"]) > 2:                 # this arrangement only; the frames carry up to six
+        raise DesignError("板の配置はキャスター2個までです(3個以上は中央積層の骨格で生成します)", "no_solution")
     if threaded:
         thread_d, thread_l = p.get(caster, "thread_diameter"), p.get(caster, "thread_length")
         ball_d, ball_out = p.get(caster, "ball_diameter"), p.get(caster, "ball_protrusion")

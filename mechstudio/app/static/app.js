@@ -74,7 +74,7 @@ function setView(name) {
 $('cube').addEventListener('click', (e) => e.target.dataset.view && setView(e.target.dataset.view));
 
 const meshCache = new Map();
-const hidden = new Set();
+const hidden = new Set(['重心・支持範囲']);
 const hiddenParts = new Set();
 
 // one line per part: show or hide it, and click the name to highlight it
@@ -110,7 +110,7 @@ function showMesh(data) {
     const material = new THREE.MeshLambertMaterial({ color: item.color, transparent: item.group === 'component', opacity: item.group === 'component' ? 0.85 : 1 });
     const mesh = new THREE.Mesh(flat, material);
     mesh.name = item.name;
-    mesh.userData.group = item.group === 'printed' ? '印刷部品' : (item.name.startsWith('tire') ? 'タイヤ' : '購入部品');
+    mesh.userData.group = item.group === 'printed' ? '印刷部品' : item.group === 'stability' ? '重心・支持範囲' : (item.name.startsWith('tire') ? 'タイヤ' : '購入部品');
     mesh.visible = !hidden.has(mesh.userData.group) && !hiddenParts.has(mesh.name);
     mesh.userData.motion = item.motion;
     mesh.userData.explode = item.explode;
@@ -350,7 +350,8 @@ function badge(text, kind) {
 
 const rank = (r) => {
   const rated = state.request?.preferences?.[familyOf(r)];
-  const size = [r.metrics.size_mm[1] - (rated === undefined ? 0 : 3 * (rated - 3)), r.metrics.part_count];
+  const shaky = r.metrics.stability ? Math.min(60, Math.max(0, 10 - r.metrics.stability.margin_mm)) : 0;
+  const size = [r.metrics.size_mm[1] - (rated === undefined ? 0 : 3 * (rated - 3)) + shaky, r.metrics.part_count];
   return [r.report.geometric_fail_count, ...(state.request?.priority === 'parts' ? size.reverse() : size), r.metrics.unsupported_mm ?? 0, r.metrics.printed_volume_cm3];
 };
 
@@ -360,6 +361,7 @@ function renderComparison(shown) {
   const columns = [
     ['案', (r, i) => i + 1], ['骨格', (r) => FAMILY[familyOf(r)]], ['長さ', (r) => r.metrics.size_mm[1]], ['高さ', (r) => r.metrics.size_mm[2]],
     ['点数', (r) => r.metrics.part_count], ['cm³', (r) => r.metrics.printed_volume_cm3],
+    ['転倒余裕', (r) => (r.metrics.stability ? Math.round(r.metrics.stability.margin_mm) : '-')],
     ['配線', (r) => (r.metrics.cable_length_mm ? Math.round(r.metrics.cable_length_mm) : '-')],
     ['浮き', (r) => (r.metrics.unsupported_mm === undefined ? '-' : Math.round(r.metrics.unsupported_mm))],
     ['基板/電池', (r) => (r.layout.controller ? `${PLACE[r.layout.controller]}/${PLACE[r.layout.battery]}` : '-')],
@@ -390,6 +392,7 @@ function renderCandidates() {
     const button = el('button', { className: `candidate${r.key === selected ? ' selected' : ''}` },
       `案${i + 1}: ${r.metrics.size_mm.join(' × ')} mm`,
       el('small', { textContent: `${FAMILY[familyOf(r)]} — ${REASON[familyOf(r)]}` }),
+      ...(r.metrics.stability ? [el('small', { textContent: `転倒余裕(最悪) ${r.metrics.stability.margin_mm} mm / 質量 ${r.metrics.stability.mass_g.join('〜')} g(概算)` })] : []),
       el('small', { textContent: `${fails ? `不合格 ${fails}件` : '形状検査の不合格なし'} / 未確定 ${r.report.summary.UNKNOWN}件 / 印刷 ${r.metrics.part_count}点 ${r.metrics.printed_volume_cm3} cm³` }));
     button.onclick = () => { picked = true; select(r.key); };
     return button;
