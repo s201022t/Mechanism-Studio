@@ -1,0 +1,2 @@
+# Claude Code 実行指示
+最新mainを取得し、AGENTS.md、docs/T00-6_CHASSIS_REDESIGN.md、references/robots/REFERENCE_INDEX.md、docs/COMPONENT_DIMENSION_REGISTER.md、docs/T00-5_PERFORMANCE_AND_QUALITY.md、TASKS.md、TEST_RESULTS.md、SESSION_HANDOFF.mdを読む。T00-6を最優先で自律実装。参考STEPを解析し、板配置の微調整ではなく中央積層・左右立体骨格・アーム一体構造を実CADで生成し比較する。既存部品寸法の再質問禁止。原写真がなければ索引とSTEPで先行し、未確認を明記。検査精度を落とさず高速化、実際のアプリ操作・出力・スライサー検証、ユーザー評価用候補と証跡を用意。実機未確認をPASSにしない。通常判断は自律実行、不要なPR/branchなし、mainにcommit/push。詳細はT00-6本文に従う。

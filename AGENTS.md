@@ -45,3 +45,7 @@ Read `docs/T00-4_DESIGN_QUALITY.md` and `docs/T00-4_OWNER_ANSWERS.md` before con
 
 ## T00-5 最新改修指示
 `docs/T00-5_PERFORMANCE_AND_QUALITY.md` を読み、テスト高速化を先行してT00-4の残課題を継続する。検査精度・実機承認基準は維持。
+
+
+## T00-6 最新優先指示
+`docs/T00-6_CHASSIS_REDESIGN.md` と `docs/T00-6_NEXT_PROMPT.md` を最優先で実行。参考資料索引は `references/robots/REFERENCE_INDEX.md`。T00-5性能目標と既存検証基準を維持。

@@ -10,3 +10,7 @@
 
 ## 現在の優先作業
 初期構築をやり直すのではなく、docs/COMPONENT_DIMENSION_REGISTER.md と docs/T00-4_DESIGN_QUALITY.md の最新指示を実行する。旧測定依頼は正本で置換し、提供済み寸法の再質問禁止。実機評価証跡を準備し、通常作業は自律実行。
+
+
+## T00-6 最新優先指示
+`docs/T00-6_CHASSIS_REDESIGN.md` と `docs/T00-6_NEXT_PROMPT.md` を最優先で実行。参考資料索引は `references/robots/REFERENCE_INDEX.md`。T00-5性能目標と既存検証基準を維持。
