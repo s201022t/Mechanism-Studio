@@ -1,4 +1,4 @@
-"""Central stack frame: battery low in the middle, motors beside it, controller above.
+"""Stacked frame: motors across the axle, the other large parts placed around them.
 
 Printed parts:
 
@@ -7,22 +7,24 @@ Printed parts:
 - ``frame_left`` / ``frame_right``: motor mounting wall, wheel cover and side wall
   in one. Every feature grows from the inner face, so each prints lying on it.
 - ``controller_deck`` (frame "box"), or ``controller_deck`` and
-  ``controller_deck_rear`` (frame "beam"): the crosswise members that carry the
-  controller over the motors and close the box.
+  ``controller_deck_rear`` (frame "beam"): the crosswise members over the motors.
+- ``controller_wall``: only when the controller stands on edge beside the motors.
+- ``motor_partition``: the thin wall between the backs of the motors.
 
-Where the battery goes is searched:
+The large parts are placed independently of each other:
 
-- ``rear`` / ``front``: lengthwise in a trough between the two motors, when the
-  motors are short enough to leave that room; it slides out of the open back.
-- ``behind``: crosswise in a tray behind the motors, still under the controller;
-  it slides out backwards. A thin printed partition then stands between the backs
-  of the motors. A tray ahead of the motors is not generated: the pack would have
-  to come out through the line sensor mounts.
+- controller (``controller``): flat on the deck over the motors ("top"), or
+  standing on edge behind or ahead of them on its own wall;
+- battery (``battery``): lengthwise between the motors ("rear"/"front", when they
+  leave room), crosswise behind them in a recessed tray, ahead of them on rails
+  above the floor, or on the deck when the controller is not there. Behind or
+  ahead of a standing controller it forms a further layer of the same column;
+- small boards (``boards``): on the deck, to the front or rear;
+- casters (``caster``): behind the axle, ahead of it or both;
+- motor plugs (``plug``): front, rear or up, with the mounting holes turned to
+  match. Left unset it is the side that no standing part occupies.
 
-Casters, one to six, go in a row behind the axle, ahead of it, or both: an odd
-one on the centre line, the others in mirrored pairs. Robots with an arm are
-left to the plate arrangement: an arm set out ahead of the controller on this
-frame came out 25 to 40 mm longer than on the plate and did not fit the printer.
+Robots with an arm are still left to the plate arrangement.
 
 Coordinates as in ``base``: X right, Y forward, Z up, ground at z = 0, axle at y = 0.
 """
@@ -46,8 +48,13 @@ DECK_T = 3.0
 SENSOR_AHEAD = 72.0     # front end of the line sensors; their optics then sit about 70 mm ahead of the axle
 WASHER_T, WASHERS = 0.5, 2
 FLOOR_PLATE = 3.0       # floor thickness unless the request sets plate_thickness: the side walls stiffen it
+ARM_RISE = 4.0          # bosses on the deck that give the arm's screws their thread
 EDGE = 0.6              # floor and deck stand this far out of the side walls, round the screw holes
 PARTITION_T = 0.8       # wall between the motors: thin, it carries nothing
+BOARD_WALL = 3.0        # the wall a standing controller is screwed to
+FOOT = 9.0              # how far its foot reaches under the board
+FOOT_T = 5.0
+BOARD_LIFT = 23.0       # lower edge of a standing controller above the floor, for its lower plug
 BETWEEN = ("rear", "front")   # battery positions between the motors
 
 
@@ -55,10 +62,14 @@ def layouts() -> list[dict]:
     """Discrete arrangements of the stacked frame, in a stable order."""
     result = []
     for kind in ("box", "beam"):
-        for battery in ("behind", "rear", "front"):
-            for boards in ("front", "rear"):
-                for caster in ("rear", "front", "split"):
-                    result.append({"frame": kind, "boards": boards, "caster": caster, "battery": battery})
+        for controller in ("top", "rear", "front"):
+            for battery in ("behind", "ahead", "top", "rear", "front"):
+                if battery == "top" and controller == "top":
+                    continue                          # the deck has one middle
+                for boards in ("front", "rear"):
+                    for caster in ("rear", "front", "split"):
+                        result.append({"frame": kind, "controller": controller, "battery": battery,
+                                       "boards": boards, "caster": caster})
     return result
 
 
@@ -107,12 +118,26 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
     if not isinstance(track, (int, float)) or isinstance(track, bool) or not 40 <= track <= 600:
         raise DesignError("トレッド(track_mm)は 40〜600 mm で指定してください", "missing_input", ["track_mm"])
 
-    if request.get("arm"):
-        raise DesignError("中央積層の骨格はアームの一体化に未対応です(アーム付きは板の配置で生成します)", "no_solution")
     rear_count, front_count = caster_rows(len(roles["caster"]), layout["caster"])
     if layout["caster"] == "split" and not (rear_count and front_count):
         raise DesignError("キャスター1個は前後に分けられません", "no_solution")
     between = layout["battery"] in BETWEEN
+    seat = layout.get("controller", "top")           # where the controller is
+    if seat not in ("top", "rear", "front"):
+        raise DesignError("controller は top / rear / front で指定してください", "missing_input", ["controller"])
+    stand = {"top": 0.0, "rear": -1.0, "front": 1.0}[seat]
+    spot = layout["battery"]
+    unit = None
+    if request.get("arm"):               # the arm stands on the deck, so the deck has to be free
+        if not stand or spot == "top" or layout["frame"] != "box":
+            raise DesignError("アームの一体化は、基板を立て、電池を天板に載せない箱型の骨格だけです", "no_solution")
+        from . import mount              # imports the arm generator, which imports the base generator
+        unit = mount.Unit(request, library)
+    if spot not in ("behind", "ahead", "top", *BETWEEN):
+        raise DesignError("この骨格にない電池の位置です", "no_solution")
+    if spot == "top" and not stand:
+        raise DesignError("上面は制御基板が使っています", "no_solution")
+    pack_side = {"behind": -1.0, "ahead": 1.0}.get(spot, 0.0)
     controller_item = base._footprint(p, controller, "controller", 0)
     pack = base._footprint(p, battery, "battery", 0)
     boards = [base._footprint(p, cid, "board", i) for i, cid in enumerate(roles.get("board", []))]
@@ -152,21 +177,21 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
     motor_gap = 2 * (face_x - motor_len)
 
     floor_z = TROUGH_FLOOR - FLOOR_T
-    pack_top = TROUGH_FLOOR + pack.size[2]
     if floor_z < r["min_ground_clearance"] + fixtures.STRAP_T:
         raise DesignError("電池の溝が最低地上高を下回ります", "no_solution")
     across_w = pack.size[1] / 2 + fixtures.FIT + TROUGH_T
     if between and motor_gap < 2 * across_w + 0.5:
         raise DesignError(f"モータの間 {motor_gap:.1f} mm に電池が入りません(トレッドを "
                           f"{2 * across_w + 0.5 - motor_gap:.1f} mm 以上広げてください)", "no_solution")
-    if motor_gap < 2 * conn[2]:
-        raise DesignError("motor rear gap cannot take two connectors", "no_solution")
-    plug_bottom = axis_z - conn[1] / 2
-    if not between and motor_gap < 2 * conn[2] + PARTITION_T:
-        raise DesignError(f"モータの間 {motor_gap:.1f} mm に端子2個と隔壁が入りません", "no_solution")
-    if between and pack_top > plug_bottom and pack.size[1] / 2 > motor_gap / 2 - conn[2]:
-        raise DesignError(f"電池の上面 {pack_top:.1f} mm がモータの端子(下面 {plug_bottom:.1f} mm)に当たります",
-                          "no_solution")
+    occupied = {stand, pack_side} - {0.0}
+    # a side nothing stands on; with both taken the plugs can point up if no board lies over the motors
+    free = "front" if 1.0 not in occupied else "rear" if -1.0 not in occupied else "up" if stand else "front"
+    plug = base.motor_plug(request, layout, free)
+    # the plugs are inside the 56.5 mm motor: only the cans and the partition must not meet
+    if motor_gap < (1.0 if between else PARTITION_T + 1.0):
+        raise DesignError(f"モータの間 {motor_gap:.1f} mm に隔壁が入りません", "no_solution")
+    if plug == "down" and axis_z - body_d / 2 - conn[2] < plate_top:
+        raise DesignError("下向きの端子は床板に当たります", "no_solution")
     if plate_bottom < max(caster_h, r["min_ground_clearance"]):
         raise DesignError("caster height exceeds the plate underside", "no_solution")
     if threaded and caster_h + thread_l < plate_bottom + 4.0:
@@ -178,12 +203,9 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
     if not 2 * (base.wheel.HUB_R + base.wheel.RIM_T + 2) < rim_d < wheel_d - 2 * base.wheel.LIP_H:
         raise DesignError(f"rim diameter {rim_d:g} mm cannot be printed inside a {wheel_d:g} mm tyre", "geometry")
 
-    deck_bottom = max(axis_z + body_d / 2 + 2.5, pack_top + 2.0)
-    deck_top = deck_bottom + DECK_T
-    board_base = deck_top + lift
     holes_xy = [(offset_x + sx * hole_px / 2, offset_y + sy * hole_py / 2) for sx in (-1, 1) for sy in (-1, 1)]
     screw_x = face_x + 2.5
-    if max(abs(x) for x, _ in holes_xy) + 5.0 > screw_x - 4.0:
+    if not stand and max(abs(x) for x, _ in holes_xy) + 5.0 > screw_x - 4.0:
         raise DesignError("制御基板の固定穴が左右の側壁に届く幅です(トレッドを広げてください)", "no_solution")
 
     # ---- the small boards -------------------------------------------------
@@ -209,21 +231,49 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
         span = pitch * (len(sensors) - 1) + width
         if span > 2 * half_w:
             raise DesignError("line sensor array is wider than the base", "no_solution")
+    # how near to the axle something standing on the floor may start on each side
+    def near(side: float) -> float:
+        room = body_d / 2 + TROUGH_T + fixtures.SLOT_W + 1.0    # a strap comes up beside the motor cans
+        if base.PLUGS[plug][1] == side:
+            room = max(room, body_d / 2 + conn[2] + 1.0)        # the motor plugs reach out this way
+        return room
+
+    column = {-1.0: near(-1.0), 1.0: near(1.0)}      # first free distance from the axle
+    wall_at = None
+    if stand:
+        if 2 * (hole_px / 2 + 6.0) > 2 * face_x - 1.0 or controller_item.size[0] > 2 * face_x - 1.0:
+            raise DesignError("立てた制御基板が左右の側壁の間に入りません", "no_solution")
+        under_h = max(lift, 2.0)
+        wall_at = column[stand]
+        board_y0 = wall_at + BOARD_WALL + under_h
+        column[stand] = board_y0 + controller_item.size[2] + 1.5
     if between:
-        trough_front = pack.size[0] / 2 + (-12.0 if layout["battery"] == "rear" else 6.0)
+        trough_front = pack.size[0] / 2 + (-12.0 if spot == "rear" else 6.0)
         pack_front = trough_front - fixtures.FIT
         pack_back = pack_front - pack.size[0]
         front_reach = trough_front + TROUGH_T
         half_x = pack.size[1] / 2
+        pack_z = TROUGH_FLOOR
     else:
-        # far enough back that a strap can come up between the tray and the motor cans
-        near = body_d / 2 + TROUGH_T + fixtures.SLOT_W + 1.0
-        pack_front, pack_back = -near, -near - pack.size[1]
-        trough_front = pack_front + fixtures.FIT
         front_reach = body_d / 2
         half_x = pack.size[0] / 2
         if half_x + 9.0 > face_x:
             raise DesignError("電池が左右の側壁の間に横向きで入りません", "no_solution")
+        if spot == "behind":
+            pack_front = -column[-1.0]
+            pack_back = pack_front - pack.size[1]
+            pack_z = TROUGH_FLOOR
+        elif spot == "ahead":                        # on rails above the floor, clear of the caster studs
+            pack_back = column[1.0]
+            pack_front = pack_back + pack.size[1]
+            pack_z = max(plate_top, caster_h + thread_l if threaded else plate_top) + 0.4
+            front_reach = pack_front + fixtures.SLOT_W + 1.5
+        else:                                        # on the deck; the height follows the deck
+            pack_back, pack_front, pack_z = -pack.size[1] / 2, pack.size[1] / 2, None
+        trough_front = pack_front + fixtures.FIT
+    pack_top = None if pack_z is None else pack_z + pack.size[2]
+    if stand == 1.0:
+        front_reach = max(front_reach, column[1.0] - 1.5)
     trough_in = half_x + fixtures.FIT
     trough_out = trough_in + TROUGH_T
     if sensors:
@@ -232,6 +282,7 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
             x = (i - (len(sensors) - 1) / 2) * pitch
             sensor_places.append((sensor, x, sensor_front - sensor.size[1] / 2))
     pack_y = (pack_front + pack_back) / 2
+    strap_x = (half_x * 0.85) if spot == "ahead" else half_x * 0.6
 
     # ---- casters ------------------------------------------------------------
     pad_r = (thread_d / 2 + 4.0) if threaded else caster_d / 2 + 4.0
@@ -242,15 +293,17 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
         if not count:
             return []
         centre = count % 2 == 1
-        if centre and (between or not ahead):          # the pack slides out backwards, low down
+        if centre and (between or (spot == "behind" and not ahead)):   # the pack slides out backwards, low down
             raise DesignError("中央の後ろキャスターが、電池を引き出す道に立ちます", "no_solution")
         places = []
         if count > 1:
             keep = trough_out + reach_c + 1.0 if between else (2 * reach_c + 1.0 if centre else reach_c + 4.0)
             high = max(keep, half_w - reach_c - 6.0)
-            if not between and not ahead:              # outside the pack as it comes out
+            if spot == "behind" and not ahead:         # outside the pack as it comes out
                 keep = high = max(half_x + pad_r + 0.5, plate_half - pad_r)
             columns = [abs(x) for _, x, _ in sensor_places] if ahead else []
+            if ahead and spot == "ahead":
+                columns.append(strap_x)
             options = [keep + 0.5 * k for k in range(int((high - keep) / 0.5) + 1)]
             taken: list[float] = []
             for _ in range(count // 2):
@@ -266,7 +319,7 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
         if ahead:
             y = sensor_front - behind_board - reach_c if sensors else front_reach - reach_c
         else:
-            trough_end = -pack_back - reach_c - 4.0 if between else -pack_back + reach_c
+            trough_end = -pack_back - reach_c - 4.0 if between else -pack_back + reach_c if spot == "behind" else 0.0
             y = -max(body_d / 2 + reach_c + 4.0, trough_end)
         if abs(y) < body_d / 2 + 4.0:
             raise DesignError("キャスターが車軸に近すぎます", "no_solution")
@@ -275,24 +328,61 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
     caster_at = row(rear_count, False) + row(front_count, True)
 
     # ---- the deck -----------------------------------------------------------
-    rotated_half_y = controller_item.size[1] / 2
-    plug_half = rotated_half_y + controller_item.margin()[1]
-    hole_reach = max(abs(y) for _, y in holes_xy) + 5.0
-    deck_y = {1.0: max(hole_reach, SCREW_Y + 5.0), -1.0: max(hole_reach, SCREW_Y + 5.0)}
+    hole_reach = max(abs(y) for _, y in holes_xy) + 5.0 if not stand else 0.0
+    if not stand:
+        plug_half = controller_item.size[1] / 2 + controller_item.margin()[1]
+    elif spot == "top":
+        plug_half = pack.size[1] / 2 + conn[1] + 4.0        # the motor leads come up beside the pack
+    else:                                            # only the motor leads use the middle
+        plug_half = (body_d / 2 + conn[2] + r["cable_margin"] + 4.0) if base.PLUGS[plug][1] else conn[0] / 2 + 5.0
+    base_y = max(hole_reach, SCREW_Y + 5.0, plug_half if spot == "top" else 0.0)
+    deck_y = {1.0: base_y, -1.0: base_y}
     shelf = []
     shelf_items = sorted(boards, key=lambda b: (-b.size[0] * b.size[1], b.key))
     if shelf_items:
         rows, depth = base._pack(shelf_items, half_w - r["edge_margin"], r["component_gap"],
                                  request.get("symmetry") == "strict")
         start = plug_half + r["component_gap"]
+        if stand == shelf_side:                       # beyond the notch the standing board passes through
+            start = max(start, column[stand] + r["component_gap"])
         for item, x, y in rows:
             shelf.append((item, x, shelf_side * (start + y)))
         deck_y[shelf_side] = start + depth - r["component_gap"]
+    deck_bottom = max(axis_z + body_d / 2 + 2.5, (pack_top + 2.0) if between else 0.0,
+                      (pack_top + 2.0) if spot in ("behind", "ahead") else 0.0)
+    # ---- the arm on the deck ------------------------------------------------
+    arm_at, arm_holes, arm_span = None, [], ()
+    if unit:
+        cx, cy_ = (unit.plate[0] + unit.plate[2]) / 2, (unit.plate[1] + unit.plate[3]) / 2
+        half = (unit.plate[3] - unit.plate[1]) / 2
+        unit = unit.reaching(request, library, 0.0, 0.0, deck_bottom + DECK_T + ARM_RISE,
+                             r["min_ground_clearance"], plate_top, check=not plan_only)   # it may hang below the deck
+        # the arm stands as far back as whatever hangs from it allows: the deck is above everything else
+        below = max([front_reach] + ([sensor_front + 1.2] if sensors else []))
+        hang = unit.hanging_back()
+        arm_y = max(0.0, below + 2.0 - hang) if hang is not None else below - half
+        if shelf_side == 1 and shelf:                  # behind nothing: ahead of the small boards
+            arm_y = max(arm_y, deck_y[1.0] + r["component_gap"] + half)
+        if hang is not None:        # the front casters move out under the arm, where its load is
+            forward = arm_y + hang - reach_c - 1.0
+            caster_at = [(x, max(y, forward) if y > 0 else y) for x, y in caster_at]
+        arm_at = (0.0, arm_y)
+        arm_holes = [(hx - cx, arm_y + hy - cy_) for hx, hy in unit.holes]
+        deck_y[1.0] = max(deck_y[1.0], arm_y + half)
+        for x, y in arm_holes:
+            if any(math.dist((abs(x), abs(y)), (screw_x_at, SCREW_Y)) < 7.0 for screw_x_at in (screw_x,)):
+                raise DesignError("アームのねじが天板のねじと重なります", "no_solution")
+        arm_span = tuple(arm_y + v for v in unit.extent())
     # ---- overall length -----------------------------------------------------
     rear_parts = [-wheel_d / 2, pack_back - 1.3] + [y - caster_d / 2 for _, y in caster_at]
+    if stand == -1.0:
+        rear_parts.append(-column[-1.0] + 1.5)
     front_parts = [wheel_d / 2, front_reach] + [y + caster_d / 2 for _, y in caster_at]
     if sensors:
         front_parts.append(sensor_front + 1.2)
+    if unit:
+        rear_parts.append(arm_span[0])
+        front_parts += [arm_span[1], deck_y[1.0]]
     for item, _, y in shelf:
         rear_parts.append(y - item.size[1] / 2)
         front_parts.append(y + item.size[1] / 2)
@@ -306,12 +396,18 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
             raise DesignError(f"大会の開始サイズ {limit[1]} mm を超えます(全長 約{length:.0f} mm)", "no_solution")
         # a rough centre of mass from the boxes: only used to decide what to try first
         weights = [(pack.size[0] * pack.size[1] * pack.size[2], pack_y)]
+        if stand:
+            weights.append((controller_item.size[0] * controller_item.size[1] * 8.0, stand * (column[stand] - 8.0)))
         weights += [(s.size[0] * s.size[1] * s.size[2], y) for s, _, y in [*sensor_places, *shelf]]
         cy = sum(w * y for w, y in weights) / (sum(w for w, _ in weights) + 2 * body_d * body_d * motor_len * 0.8)
         return {"length": length, "extra_parts": 1 if layout["frame"] == "beam" else 0,
                 "balanced": min([0.0] + [y for _, y in caster_at]) <= cy <= max([0.0] + [y for _, y in caster_at])}
 
     design = base.Design(request, p, dict(layout))
+    deck_top = deck_bottom + DECK_T
+    board_base = deck_top + lift
+    if pack_z is None:
+        pack_z, pack_top = deck_top, deck_top + pack.size[2]
     fixings: list[Fixing] = []
     keepout: list[tuple] = []
 
@@ -323,7 +419,11 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
     x_end = track / 2 + wheel_w / 2 + 1.5
     wall_rear, wall_front = -WALL_HALF, WALL_HALF
     # with the pack behind the motors, the rear screws move in, clear of the opening for its plug
-    floor_screws = [(screw_x, -SCREW_Y if between else 3.0 - SCREW_Y), (screw_x, SCREW_Y)]
+    rear_screw = next(y for y in (-SCREW_Y, 3.0 - SCREW_Y, -14.0, -SCREW_Y - 5.0)
+                      if between or spot != "behind" or abs(y - pack_y) > 8.0)
+    front_screw = next(y for y in (SCREW_Y, SCREW_Y - 3.0, 14.0, SCREW_Y + 5.0)
+                       if spot != "ahead" or abs(y - pack_y) > 8.0)
+    floor_screws = [(screw_x, rear_screw), (screw_x, front_screw)]
     deck_screws = [(screw_x, -SCREW_Y), (screw_x, SCREW_Y)]
     def side_frame(sd: float):
         body = [_box(sd * face_x, wall_rear, sd * wall_outer, wall_front, plate_top, deck_bottom)]
@@ -336,9 +436,9 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
                               max(axis_z + inner * 0.5, deck_top + 0.3), axis_z + outer + 1)
             body.append(kernel.common(ring, clip))
             body.append(_box(sd * face_x, -6.0, sd * (x_start + 2.0), 6.0, deck_bottom - 0.5, axis_z + inner + 0.6))
-        for dz in (-spacing / 2, spacing / 2):
-            cuts.append(kernel.cylinder((sd * (face_x - 1), 0, axis_z + dz), (sd, 0, 0), clearance / 2, wall_t + 2))
-            cuts.append(kernel.cylinder((sd * (wall_outer - head_h), 0, axis_z + dz), (sd, 0, 0), counterbore / 2,
+        for dy, dz in base.motor_holes(plug, spacing):
+            cuts.append(kernel.cylinder((sd * (face_x - 1), dy, axis_z + dz), (sd, 0, 0), clearance / 2, wall_t + 2))
+            cuts.append(kernel.cylinder((sd * (wall_outer - head_h), dy, axis_z + dz), (sd, 0, 0), counterbore / 2,
                                         x_start - wall_outer + head_h + 3.0))
         cuts.append(kernel.cylinder((sd * (face_x - 1), 0, axis_z), (sd, 0, 0), boss_d / 2 + r["boss_clearance"], wall_t + 2))
         for way in (-1, 1):              # a window in the wall between its screws, beside the motor
@@ -350,9 +450,10 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
             cuts.append(kernel.cylinder((sd * x, y, deck_bottom - 10.0), (0, 0, 1), r["m3_pilot"] / 2, 11.0))
             if cover:       # the screwdriver goes down through the cover
                 cuts.append(kernel.cylinder((sd * x, y, deck_top), (0, 0, 1), 3.2, outer))
-        if not between:                  # the battery plug reaches into the wall it lies against
-            cuts.append(_box(sd * (face_x - 1), pack_y - 4.5, sd * (wall_outer + 1), pack_y + 4.5,
-                             plate_top - 0.5, plate_top + 8.0))
+        if spot in ("behind", "ahead"):   # the battery plug reaches into the wall it lies against
+            low = min(plate_top - 0.5, pack_z + pack.size[2] / 2 - 4.5)
+            cuts.append(_box(sd * (face_x - 1), pack_y - 6.0, sd * (wall_outer + 1), pack_y + 6.0,
+                             low, max(low + 9.0, pack_z + pack.size[2] / 2 + 6.0)))
         return kernel.cut(kernel.fuse(body), cuts)
 
     design.printed_frames = {"frame_left": side_frame(-1.0), "frame_right": side_frame(1.0)}
@@ -364,19 +465,25 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
     across = _rect(-wall_outer, -SCREW_Y - 5, wall_outer, SCREW_Y + 5)
     add, cut = [], []
     y_back_trough = pack_back
-    add.append(_box(-trough_out, y_back_trough, trough_out, trough_front + TROUGH_T, floor_z, TROUGH_FLOOR))
-    for way in (-1, 1):
-        add.append(_box(way * trough_in, y_back_trough, way * trough_out, trough_front + TROUGH_T,
+    recessed = between or spot == "behind"
+    windows, window_rect = [], None
+    if recessed:
+        add.append(_box(-trough_out, y_back_trough, trough_out, trough_front + TROUGH_T, floor_z, TROUGH_FLOOR))
+        for way in (-1, 1):
+            add.append(_box(way * trough_in, y_back_trough, way * trough_out, trough_front + TROUGH_T,
+                            TROUGH_FLOOR - 0.01, plate_bottom + 0.01))
+        add.append(_box(-trough_out, trough_front, trough_out, trough_front + TROUGH_T,
                         TROUGH_FLOOR - 0.01, plate_bottom + 0.01))
-    add.append(_box(-trough_out, trough_front, trough_out, trough_front + TROUGH_T,
-                    TROUGH_FLOOR - 0.01, plate_bottom + 0.01))
-    window_back = pack_back - 60.0
-    window = _box(-trough_in, window_back, trough_in, trough_front, TROUGH_FLOOR, plate_top + 1)
-    window_rect = _rect(-trough_in, window_back, trough_in, trough_front)
-    rects.append(_rect(-trough_out, y_back_trough, trough_out, trough_front + TROUGH_T))
+        window_back = pack_back - 60.0
+        windows = [_box(-trough_in, window_back, trough_in, trough_front, TROUGH_FLOOR, plate_top + 1)]
+        window_rect = _rect(-trough_in, window_back, trough_in, trough_front)
+        rects.append(_rect(-trough_out, y_back_trough, trough_out, trough_front + TROUGH_T))
+
+    pack_stage = 3.5 if stand == pack_side or spot == "top" else 2
 
     def strap(name: str, shapes: list) -> None:
         design.purchased[name] = (kernel.fuse(shapes), "hook-and-loop strap 10 mm")
+        design.purchased_stage[name] = pack_stage + 0.1            # closed once the pack is in
 
     if between:
         # two straps across the pack, under the trough; the rear one also passes behind it
@@ -398,7 +505,7 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
             rects.append(_rect(-slot_x - 2, y - 7, slot_x + 2, y + 7))
         y = pack_back - 0.3                           # behind the pack, above its lead
         strap("strap_battery_end", [_box(-half_x, y - 1.0, half_x, y, pack_top - 4.0, pack_top - 0.5)])
-    else:
+    elif spot == "behind":
         # two loops round the pack from front to back: they also hold it against sliding out
         slot_y = trough_front + TROUGH_T + fixtures.SLOT_W / 2 + 0.2
         for index, x in enumerate((-half_x * 0.6, half_x * 0.6)):
@@ -416,6 +523,28 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
             cut.append(_box(way * (half_x - 0.1), pack_y - 5.0, way * (plate_half + 1.0), pack_y + 5.0,
                             TROUGH_FLOOR + 3.0, plate_top + 1))
             rects.append(_rect(way * half_x, pack_y - 6.0, way * (half_x + 9.0), pack_y + 6.0))
+    elif spot == "ahead":
+        # rails carry the pack over the caster studs, posts at its ends locate it,
+        # two loops through the floor hold it; it slides out forwards
+        for way in (-1, 1):
+            add.append(_box(way * (half_x - 24.0), pack_back, way * (half_x - 18.0), pack_front,
+                            plate_top - 0.01, pack_z))
+            for y0 in (pack_back, pack_front - 4.0):
+                add.append(_box(way * (half_x + fixtures.FIT), y0, way * (half_x + fixtures.FIT + TROUGH_T), y0 + 4.0,
+                                plate_top - 0.01, pack_z + 5.0))
+            x = way * strap_x
+            slots = (pack_back - 0.85, pack_front + 0.85)
+            faces = (pack_back - 0.4, pack_front + 0.4)       # the strap lies against both long sides
+            for y in slots:
+                cut.append(_box(x - 5.5, y - fixtures.SLOT_W / 2, x + 5.5, y + fixtures.SLOT_W / 2,
+                                plate_bottom - 1, plate_top + 1))
+            low, high = plate_bottom - fixtures.STRAP_T, pack_top + fixtures.STRAP_T
+            strap(f"strap_battery_{1 if way < 0 else 2}",
+                  [_box(x - 5, faces[0] - 0.4, x + 5, faces[1] + 0.4, pack_top, high),
+                   _box(x - 5, faces[0] - 0.4, x + 5, faces[1] + 0.4, low, plate_bottom)]
+                  + [_box(x - 5, y - 0.4, x + 5, y + 0.4, low, high) for y in faces])
+            rects.append(_rect(x - 7, slots[0] - 3, x + 7, slots[1] + 3))
+    if not between:
         for y in (-7.0, 7.0):                        # the two feet of the partition
             cut.append(_box(-PARTITION_T / 2 - 0.1, y - 3.1, PARTITION_T / 2 + 0.1, y + 3.1,
                             plate_bottom - 1, plate_top + 1))
@@ -432,6 +561,43 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
                                 for f in socket.fasteners]
             fixings.append(socket)
         rects.append(_rect(x - reach_c, y - reach_c, x + reach_c, y + reach_c))
+
+    if stand:
+        zb = plate_top + BOARD_LIFT
+        zc = zb + controller_item.size[1] / 2
+        wall_half = hole_px / 2 + 6.0
+        y_in, y_out = stand * wall_at, stand * (wall_at + BOARD_WALL)
+        y_board = stand * (wall_at + BOARD_WALL + under_h)
+        foot_end = stand * (wall_at + BOARD_WALL + FOOT)
+        top = zc + offset_y + hole_py / 2 + 5.0
+        body = [_box(-wall_half, y_in, wall_half, y_out, plate_top, top),
+                _box(-wall_half, y_in, wall_half, foot_end, plate_top, plate_top + FOOT_T)]
+        holes = []
+        stand_holes = [(-stand * (offset_x + sx * hole_px / 2), zc + offset_y + sy * hole_py / 2)
+                       for sx in (-1, 1) for sy in (-1, 1)]
+        for x, z in stand_holes:
+            body.append(kernel.cylinder((x, y_out - stand * 0.01, z), (0, stand, 0), 4.0, under_h + 0.01))
+            holes.append(kernel.cylinder((x, y_in - stand, z), (0, stand, 0), r["m3_pilot"] / 2,
+                                         BOARD_WALL + under_h + 2.0))
+        foot_y = stand * (wall_at + BOARD_WALL + FOOT / 2)
+        # between the line sensors, whose lead slots are cut through the floor ahead
+        columns = [abs(x) for _, x, _ in sensor_places] if stand > 0 else []
+        foot_x = max((wall_half - 7.0 - k for k in range(0, int(wall_half) - 15)),
+                     key=lambda c: min([abs(c - v) for v in columns] + [10.0]))
+        feet_at = [(-foot_x, foot_y), (foot_x, foot_y)]
+        for x, y in feet_at:
+            holes.append(kernel.cylinder((x, y, plate_top - 1), (0, 0, 1), r["m3_pilot"] / 2, FOOT_T + 2))
+            cut.append(kernel.cylinder((x, y, plate_bottom - 1), (0, 0, 1), r["m3_clearance"] / 2, plate_t + 2))
+            rects.append(_rect(x - 5, y - 5, x + 5, y + 5))
+        if threaded:                                  # room for caster studs that stand above the floor
+            holes += [kernel.cylinder((x, y, plate_top - 1), (0, 0, 1), thread_d / 2 + 0.6,
+                                      max(1.5, caster_h + thread_l - plate_top + 1.5)) for x, y in caster_at]
+        rects.append(_rect(-wall_half, y_in, wall_half, foot_end))
+        design.printed["controller_wall"] = kernel.cut(kernel.fuse(body), holes)
+        design.part_info["controller_wall"] = {"stage": 0.3, "removal": ((0, 0, 70),)}
+        for i, (x, y) in enumerate(feet_at):
+            design.fasteners.append(Fastener(f"controller_wall:floor_screw_{i + 1}", (x, y, plate_bottom),
+                                             (0, 0, 1), 8, 0.35))
 
     sensor_face = None
     if sensors:
@@ -524,7 +690,7 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
         xs = sorted({s * (i + 0.5) * step for i in range(columns) for s in (-1, 1) if (i + 0.5) * step <= half_w - reach})
         ys = [j * step for j in range(math.ceil((y_rear + reach) / step), int((y_front - reach) // step) + 1)]
         clear = blocked + ([(-k[2], k[1], -k[0], k[3]) for k in blocked] if strict_shape else [])
-        clear += [window_rect]
+        clear += [window_rect] if window_rect else []
         for x in xs:
             for y in ys:
                 depth = outline.depth_inside(contour, x, y)
@@ -534,7 +700,7 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
                     continue
                 grid_points.append((x, y))
                 cut.append(kernel.cylinder((x, y, plate_bottom - 1), (0, 0, 1), bore / 2, plate_t + 2))
-    floor = kernel.cut(kernel.fuse([plate, *add]), [window, *cut])
+    floor = kernel.cut(kernel.fuse([plate, *add]), [*windows, *cut])
     voids: dict[str, list] = {}
     plain = {"base_plate": floor}
     if lightening:
@@ -561,13 +727,42 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
 
     # ---- deck ------------------------------------------------------------------
     deck_contour_rects = [_rect(-half_w, -deck_y[-1.0], half_w, deck_y[1.0])]
-    standoffs = holes_xy
+    standoffs = holes_xy if not stand else []
     bosses, deck_cuts, deck_used = [], [], []
+    if stand:                                        # the standing board passes through a notch
+        y0, y1 = sorted((stand * (wall_at - 0.4), stand * (column[stand] - 1.0)))
+        half = max(controller_item.size[0] / 2, hole_px / 2 + 6.0) + 0.5
+        deck_cuts.append((0.0, (y0 + y1) / 2, _box(-half, y0, half, y1, deck_bottom - 1, deck_top + 1)))
+        deck_used.append(_rect(-half, y0, half, y1))
+    if spot == "top":                                # two strap loops round the pack and the deck
+        slot = pack.size[1] / 2 + 0.85
+        face = pack.size[1] / 2 + 0.4
+        for way in (-1, 1):
+            x = way * strap_x
+            for y in (-slot, slot):
+                deck_cuts.append((x, y, _box(x - 5.5, y - fixtures.SLOT_W / 2, x + 5.5, y + fixtures.SLOT_W / 2,
+                                             deck_bottom - 1, deck_top + 1)))
+                deck_used.append(_rect(x - 7, y - 3, x + 7, y + 3))
+            low, high = deck_bottom - fixtures.STRAP_T, pack_top + fixtures.STRAP_T
+            strap(f"strap_battery_{1 if way < 0 else 2}",
+                  [_box(x - 5, -face - 0.4, x + 5, face + 0.4, pack_top, high),
+                   _box(x - 5, -face - 0.4, x + 5, face + 0.4, low, deck_bottom)]
+                  + [_box(x - 5, y - 0.4, x + 5, y + 0.4, low, high) for y in (-face, face)])
+        shift = -5.0 if request.get("symmetry") != "strict" else 0.0
+        for way in (-1, 1):                          # posts at the ends, clear of the plug in the middle
+            for y0 in (-pack.size[1] / 2, pack.size[1] / 2 - 4.0):
+                x0, x1 = (shift + way * (pack.size[0] / 2 + fixtures.FIT + t) for t in (0.0, TROUGH_T))
+                bosses.append(((x0 + x1) / 2, y0 + 2.0, _box(x0, y0, x1, y0 + 4.0, deck_top - 0.01, deck_top + 5.0)))
     for x, y in standoffs:
         if lift > 0:
             bosses.append((x, y, kernel.cylinder((x, y, deck_top - 0.01), (0, 0, 1), 4.0, lift + 0.01)))
         deck_cuts.append((x, y, kernel.cylinder((x, y, deck_bottom - 1), (0, 0, 1), r["m3_pilot"] / 2,
                                                 DECK_T + lift + 2)))
+        deck_used.append(_rect(x - 5, y - 5, x + 5, y + 5))
+    for x, y in arm_holes:
+        bosses.append((x, y, kernel.cylinder((x, y, deck_top - 0.01), (0, 0, 1), 4.0, ARM_RISE + 0.01)))
+        deck_cuts.append((x, y, kernel.cylinder((x, y, deck_bottom - 1), (0, 0, 1), r["m3_pilot"] / 2,
+                                                DECK_T + ARM_RISE + 2)))
         deck_used.append(_rect(x - 5, y - 5, x + 5, y + 5))
     for x, y in deck_screws:
         for side in (-1, 1):
@@ -578,20 +773,20 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
         for side in (-1, 1):
             deck_cuts.append((side * x_start, 0.0, _box(side * (face_x - 0.3), -6.3, side * (half_w + 1), 6.3,
                                                         deck_bottom - 1, deck_top + 1)))
-    # the motor leads come straight up through an opening over the two connectors
-    lead_x = max(face_x - motor_len + (2.0 if between else 11.0), conn[0] / 2 + r["cable_margin"])
-    lead_y = conn[1] / 2 + r["cable_margin"] + (12.0 if between else 23.0)
+    # the motor leads come up through an opening over the two plugs, wherever they point
+    way_y = base.PLUGS[plug][1]
+    lead_x = max(face_x - motor_len + conn[1] + 2.0, conn[0] / 2 + r["cable_margin"])
+    lead_y = body_d / 2 + conn[2] + r["cable_margin"] + 4.0 if way_y else conn[0] / 2 + r["cable_margin"] + 4.0
     deck_cuts.append((0.0, 0.0, _box(-lead_x, -lead_y, lead_x, lead_y, deck_bottom - 1, deck_top + 1)))
     deck_used.append(_rect(-lead_x, -lead_y, lead_x, lead_y))
-    if between:
-        design.cable_passes.append({"name": "motor_leads", "centre": [0.0, 0.0], "connector": [conn[0], conn[1]],
+    # the far end of each motor lead comes up through the middle, beside the partition
+    off = motor_gap / 2 + conn[1] / 2
+    for name, side in base.SIDES:
+        aside = (pack.size[1] / 2 + conn[1] / 2 + 2.0) * (way_y or 1.0) if spot == "top" else 0.0    # not under the pack
+        design.cable_passes.append({"name": f"motor_lead_{name}",
+                                    "centre": [side * off, aside],
+                                    "connector": [conn[1], min(conn[0], conn[2])],
                                     "z_range": [deck_bottom - 3.0, deck_top + 3.0], "motor_id": motor})
-    else:                                            # one plug each side of the partition, turned edge on
-        off = (PARTITION_T / 2 + motor_gap / 2) / 2
-        for name, side in base.SIDES:
-            design.cable_passes.append({"name": f"motor_lead_{name}", "centre": [side * off, 0.0],
-                                        "connector": [min(conn[0], conn[1]), max(conn[0], conn[1])],
-                                        "z_range": [deck_bottom - 3.0, deck_top + 3.0], "motor_id": motor})
     upper_fixings: list[Fixing] = []
     for item, x, y in shelf:
         label = item.key.replace(":", "_").replace(".", "_")
@@ -616,7 +811,8 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
         part_contour = outline.rounded_hull(outline_rects, 1.0, 5.0, plate_half, strict_shape)
         body = [kernel.prism_xy(part_contour, deck_bottom, deck_top)]
         body += [shape for x, y, shape in bosses if inside(x, y)]
-        holes = [shape for x, y, shape in deck_cuts if inside(x, y)]
+        holes = [shape for _, _, shape in deck_cuts
+                 if kernel.bbox(shape)[1][1] > y0 and kernel.bbox(shape)[0][1] < y1]
         for fixing in upper_fixings:
             lo, hi = kernel.bbox(fixing.add[0])
             if inside((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2):
@@ -654,8 +850,13 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
         for name, part in fixing.parts.items():
             design.printed[name] = part
             design.part_info[name] = fixing.info.get(name) or {"stage": 2.5, "removal": ((0, 0, 60),)}
+    board_t = p.value(controller, "board_thickness").value
     controller_z = deck_top + lift
-    cz = controller_z + p.value(controller, "board_thickness").value
+    cz = controller_z + board_t
+    if stand:
+        for i, (x, z) in enumerate(stand_holes):
+            design.fasteners.append(Fastener(f"controller:screw_{i + 1}", (x, y_board + stand * board_t, z),
+                                             (0, -stand, 0), fixtures.standard_length(board_t + 6.0), 3.3))
     for i, (x, y) in enumerate(standoffs):
         design.fasteners.append(Fastener(f"controller:screw_{i + 1}", (x, y, cz), (0, 0, -1),
                                          fixtures.standard_length(cz - controller_z + 6.0), 3.3))
@@ -670,24 +871,38 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
                      _box(x - item.size[0] / 2, y - item.size[1] / 2, x + item.size[0] / 2, y + item.size[1] / 2,
                           z, z + item.size[2]), {"centre": [x, y, z], "rotated": item.rotated}, **extra)
 
-    base.drive(design, add_instance, roles, face_x, wall_outer, track, axis_z)
+    base.drive(design, add_instance, roles, face_x, wall_outer, track, axis_z, plug)
     for inst in design.instances:                 # the motors are screwed to their walls before the deck
         if inst.role == "motor":
             way = inst.pose["direction"][0]          # comes in with its side frame
             inst.stage, inst.removal = 0.45, ((way * 60.0, 0, 0),)
     for name, side in base.SIDES:
-        for i, dz in enumerate((-spacing / 2, spacing / 2)):
-            design.fasteners.append(Fastener(f"motor_{name}:screw_{i + 1}", (side * (wall_outer - head_h), 0.0,
+        for i, (dy, dz) in enumerate(base.motor_holes(plug, spacing)):
+            design.fasteners.append(Fastener(f"motor_{name}:screw_{i + 1}", (side * (wall_outer - head_h), dy,
                                              axis_z + dz), (-side, 0.0, 0.0), 6, 0.5, into="component",
                                              thread=thread))
     size = (pack.size[1], pack.size[0], pack.size[2]) if between else pack.size
-    pose = {"centre": [0.0, pack_y, TROUGH_FLOOR], "rotated": False}
+    # on the deck the pack sits off centre so that its lead has room before the wheel cover
+    pack_x = -5.0 if spot == "top" and request.get("symmetry") != "strict" else 0.0
+    pose = {"centre": [pack_x, pack_y, pack_z], "rotated": False}
     if between:
         pose["turn"] = 270                               # lengthwise, the lead at the open back
     add_instance(pack.key, pack.component_id, pack.role,
-                 _box(-size[0] / 2, pack_y - size[1] / 2, size[0] / 2, pack_y + size[1] / 2, TROUGH_FLOOR, pack_top),
-                 pose, stage=2, fixing="captured", removal=((0, -(size[1] + 60.0), 0),))
-    place_box(controller_item, 0.0, 0.0, controller_z, stage=3.2, fixing=controller_item.fixing)
+                 _box(pack_x - size[0] / 2, pack_y - size[1] / 2, pack_x + size[0] / 2, pack_y + size[1] / 2, pack_z, pack_top),
+                 pose, stage=pack_stage, fixing="captured",
+                 removal=((0, 0, 60.0),) if spot == "top" else
+                         ((0, (1.0 if spot == "ahead" else -1.0) * (size[1] + 60.0), 0),))
+    if stand:
+        width, height, thick = controller_item.size
+        y0, y1 = sorted((y_board, y_board + stand * thick))
+        # the board frame: u across, v up, w out of the component side
+        add_instance(controller_item.key, controller_item.component_id, controller_item.role,
+                     _box(-width / 2, y0, width / 2, y1, zb, zb + height),
+                     {"centre": [0.0, (y0 + y1) / 2, zc], "rotated": False,
+                      "frame": [[0.0, y_board, zc], [-stand, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, stand, 0.0]]},
+                     stage=3.2, fixing=controller_item.fixing, removal=((0, stand * 45.0, 0),))
+    else:
+        place_box(controller_item, 0.0, 0.0, controller_z, stage=3.2, fixing=controller_item.fixing)
     for item, x, y in shelf:
         place_box(item, x, y, deck_top, stage=3.15, fixing=item.fixing)
     if mounted:
@@ -735,14 +950,19 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
         "extension_standard": standard, "outline": [-half_w, y_rear, half_w, y_front],
         "architecture": "stack", "frame": layout["frame"], "flat_top_floor": True,
         "print_flipped": ["base_plate"], "clip_ceiling": axis_z + outer if cover else board_base + 16.6,
-        "battery_exchange": "ストラップを外して後ろへ引き出す",
+        "battery_exchange": "ストラップを外して" + {"ahead": "前へ引き出す", "top": "上へ持ち上げる"}.get(spot, "後ろへ引き出す"),
+        "controller_seat": seat, "battery_seat": spot,
         "partition": not between, "casters": len(caster_at),
-        # with the partition there is no room for a plug that runs on along the axle
-        "port_overrides": {} if between else {motor: {"leads": {"face": "+y", "at": [-4.0, 0.0, 3.0], "depth": 6.0}}},
+        "motor_plug": plug,
         "breadboard": {"mounted": [c.key for c, _, _ in mounted], "not_mounted": not_mounted},
     }
     del design.printed_frames
     design.voids = voids
+    if unit:                             # screwed on last, from above, as one tested unit
+        floor_top, design.facts["plate_top"] = design.facts["plate_top"], deck_top
+        unit.place(design, arm_at[0], arm_at[1], deck_top + ARM_RISE, deck_bottom)
+        design.facts["plate_top"] = floor_top
+        design.facts["arm"]["rise_mm"] = ARM_RISE
     wiring.route(design)
     from . import clips
 

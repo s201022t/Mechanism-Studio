@@ -85,25 +85,25 @@ const DRAW = {
     return [
       { title: '側面図(右が出力軸)', shapes: [rect(0, -d / 2, m, d), rect(m, -d / 2, g, d), rect(face, off - bd / 2, bl, bd),
         rect(face, off - sd / 2, sl, sd), rect(face + sl - fl, off - sd / 2 + ft, fl, sd - ft, { dashed: true }),
-        rect(-cd, -ch / 2, cd, ch, { dashed: true }), rect(face - depth, off + sp / 2 - th / 2, depth, th, { dashed: true })], dims: [
+        rect(0, d / 2, ch, cd, { dashed: true }), rect(face - depth, off + sp / 2 - th / 2, depth, th, { dashed: true })], dims: [
         ['motor_length', 0, -d / 2 - 5, m, -d / 2 - 5, 'モータ後端面 → ギヤ箱の合わせ目', CALIPER],
         ['gear_length', m, -d / 2 - 5, face, -d / 2 - 5, '合わせ目 → ギヤ箱の前面(取付面)', CALIPER],
         ['body_diameter', -cd - 5, -d / 2, -cd - 5, d / 2, '胴の外径', CALIPER],
         ['shaft_length', face, d / 2 + 5, face + sl, d / 2 + 5, '取付面 → 軸の先端', CALIPER],
         ['dflat_length', face + sl - fl, off + sd / 2 + 2, face + sl, off + sd / 2 + 2, '軸の先端 → 平面の終わり', CALIPER],
         ['boss_length', face, -bd / 2 - 3, face + bl, -bd / 2 - 3, '取付面 → 根元の段の先', CALIPER],
-        ['connector_depth', -cd, -ch / 2 - 3, 0, -ch / 2 - 3, '後端面 → 挿したプラグの後端', CALIPER],
+        ['connector_depth', -4, d / 2, -4, d / 2 + cd, '胴の外周 → プラグと線の一番外(固定2穴に直角の向き)', CALIPER],
+        ['connector_height', 0, d / 2 + cd + 2, ch, d / 2 + cd + 2, '後端面 → プラグの前端(56.5 mmの内側)', CALIPER],
         ['mount_screw_depth', face - depth, off + sp / 2 + 4, face, off + sp / 2 + 4, '取付面 → ねじ穴の底', 'ノギスの深さ測定']] },
       { title: '前面図(取付面)', shapes: [circle(0, 0, d / 2), circle(0, off, bd / 2), circle(0, off, sd / 2),
-        circle(0, off + sp / 2, th / 2), circle(0, off - sp / 2, th / 2), rect(-cw / 2, -ch / 2, cw, ch, { dashed: true })], dims: [
+        circle(0, off + sp / 2, th / 2), circle(0, off - sp / 2, th / 2), rect(d / 2, -cw / 2, cd, cw, { dashed: true })], dims: [
         ['mount_hole_spacing', -d / 2 - 4, off - sp / 2, -d / 2 - 4, off + sp / 2, 'ねじ穴の中心 → 中心', CALIPER],
         ['mount_thread', -th / 2, off + sp / 2 + th, th / 2, off + sp / 2 + th, 'ねじの呼び(M3 / M2.5)', 'ねじを当てて確認'],
         ['boss_diameter', -bd / 2, off - bd / 2 - 2, bd / 2, off - bd / 2 - 2, '根元の段の外径', CALIPER],
         ['shaft_diameter', -sd / 2, off + sd / 2 + 1.5, sd / 2, off + sd / 2 + 1.5, '軸の外径', CALIPER],
         ['dflat_thickness', d / 2 + 4, off - sd / 2, d / 2 + 4, off - sd / 2 + ft, '軸の平面 → 反対側', CALIPER],
         ['shaft_offset', d / 2 + 10, 3, d / 2 + 10, 3 + off, '胴の中心 → 軸の中心', CALIPER],
-        ['connector_width', -cw / 2, -d / 2 - 5, cw / 2, -d / 2 - 5, 'プラグの幅', CALIPER],
-        ['connector_height', -cw / 2 - 2, -ch / 2, -cw / 2 - 2, ch / 2, 'プラグの厚さ', CALIPER]] },
+        ['connector_width', d / 2 + cd + 2, -cw / 2, d / 2 + cd + 2, cw / 2, 'プラグの幅(胴の接線方向)', CALIPER]] },
     ];
   },
   wheel(v) {

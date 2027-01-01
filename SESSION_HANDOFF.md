@@ -3,6 +3,8 @@
 中断や上限のあとは、この順に読めば再開できます: この文書 → [TASKS.md](TASKS.md) → [TEST_RESULTS.md](TEST_RESULTS.md) → [AGENTS.md](AGENTS.md)。
 
 ## 現在地
+2027-01-02: 配置の自由化(基板と電池の位置を独立に探索)、端子と固定穴の連動、アーム一体の中央積層、荷を含む安定性、経路探索の高速化まで。指示は `docs/T00-7_ADDENDUM_2027-01-02.md`(不在中の進め方を含む)。次: 別の部品構成での汎用性検証 → UI確認 → 代表モデル再測定 → 参考機の構造の反映。以下は過去の記録。
+
 T00-4のソフトウェア側の改修を2巡実施(コミット済み)。2巡目は爪を対象物(箱・円柱)に合わせる改修と、上段・板端への配線固定部。結果は TEST_RESULTS.md の「改修前後の比較」、残りは TASKS.md の「T00-4」の表。代表モデル17件は `out/representative/`(zipは `dist/representative_models.zip`)、改修前は `out/baseline_t004/`。実機確認(H01〜H15)は全項目が未実施。
 
 T00-5: テストを高速化した(全テスト3500秒→596秒)。主因は配線固定部の配置だった。`design/clips.py` を変えるときは `tools/fingerprint.py` と `tools/profile_design.py` で確認する。昇降には指定した対象物の受け皿が付く。

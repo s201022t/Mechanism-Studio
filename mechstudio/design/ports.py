@@ -33,9 +33,6 @@ class Port:
 
 def port_specs(design, component_id: str) -> dict:
     specs = {p["name"]: dict(p) for p in design.params.component(component_id).ports}
-    fitted = getattr(design, "facts", {}).get("port_overrides", {})     # how this frame needs a plug to leave
-    for name, change in fitted.get(component_id, {}).items():
-        specs.setdefault(name, {"name": name}).update(change)
     for key, change in (design.request.get("ports") or {}).items():
         owner, _, name = key.rpartition(".")
         if owner == component_id:
@@ -49,6 +46,8 @@ def place(design, instance, name: str) -> Port | None:
         return None
     lo, hi = kernel.bbox(instance.shape)
     u, v, w = spec["at"]
+    if spec["face"] == "radial":                 # a motor plug: out of the side of the can, at its back end
+        return _radial(design, instance, name, spec)
     normal = FACES[spec["face"]]
     if "frame" in instance.pose:                 # a part set in a mechanism at an angle of its own
         origin, ex, ey, ez = instance.pose["frame"]
@@ -85,6 +84,28 @@ def place(design, instance, name: str) -> Port | None:
     return Port(instance.key, instance.component_id, name,
                 tuple(point[i] + normal[i] * depth for i in range(3)), tuple(float(c) for c in normal),
                 (centre, size), float(spec["diameter"]),
+                None if spec.get("bend_radius") is None else float(spec["bend_radius"]),
+                spec.get("confidence", "assumed"))
+
+
+def _radial(design, instance, name: str, spec: dict) -> Port:
+    p, cid = design.params, instance.component_id
+    extent = {}
+    for key in ("width", "height", "depth"):      # the request or the library may give the measured plug
+        found = p.value(cid, f"connector_{key}")
+        extent[key] = found.value if found else float(spec.get(key, spec["depth"]))
+    way = instance.pose["direction"][0]
+    plug = instance.pose["plug"]
+    face, _, axis_z = instance.pose["face"]
+    back = face - way * (p.get(cid, "gear_length") + p.get(cid, "motor_length"))
+    x = back + way * extent["height"] / 2
+    radius = p.get(cid, "body_diameter") / 2
+    point = (x, plug[1] * radius, axis_z + plug[2] * radius)
+    centre = tuple(point[i] + plug[i] * extent["depth"] / 2 for i in range(3))
+    size = (extent["height"], extent["depth"] if plug[1] else extent["width"],
+            extent["depth"] if plug[2] else extent["width"])
+    return Port(instance.key, cid, name, tuple(point[i] + plug[i] * extent["depth"] for i in range(3)),
+                tuple(float(c) for c in plug), (centre, size), float(spec["diameter"]),
                 None if spec.get("bend_radius") is None else float(spec["bend_radius"]),
                 spec.get("confidence", "assumed"))
 

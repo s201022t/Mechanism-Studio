@@ -140,8 +140,9 @@ const REASON = {
   'stack-box': '側壁とタイヤカバーが一体、上面は1枚',
   'stack-beam': '側壁とタイヤカバーが一体、上面は前後の横梁',
 };
-const PACK = { behind: '電池はモータの後ろに横置き', rear: '電池は左右モータの間(後ろ寄り)', front: '電池は左右モータの間(前寄り)' };
-const reasonOf = (r) => (r.layout.frame ? `${PACK[r.layout.battery]}、${REASON[familyOf(r)]}` : REASON.plate);
+const PACK = { ahead: '電池はモータの前に横置き', top: '電池は上面', behind: '電池はモータの後ろに横置き', rear: '電池は左右モータの間(後ろ寄り)', front: '電池は左右モータの間(前寄り)' };
+const SEAT = { top: '制御基板は上面', rear: '制御基板はモータの後ろに立てる', front: '制御基板はモータの前に立てる' };
+const reasonOf = (r) => (r.layout.frame ? `${SEAT[r.layout.controller ?? 'top']}、${PACK[r.layout.battery]}、${REASON[familyOf(r)]}` : REASON.plate);
 const familyOf = (r) => (r.layout.frame ? `stack-${r.layout.frame}` : 'plate');
 let useRatings = true;
 
@@ -355,8 +356,10 @@ function badge(text, kind) {
 const rank = (r) => {
   const rated = state.request?.preferences?.[familyOf(r)];
   const margin = r.metrics.stability?.margin_mm;
-  const shaky = margin === undefined ? 0 : Math.min(90, Math.max(0, 10 - margin) + (margin < 0 ? 30 : 0));
-  const size = [r.metrics.size_mm[1] - (rated === undefined ? 0 : 3 * (rated - 3)) + shaky, r.metrics.part_count];
+  const slack = Math.min(3, ...Object.values(r.metrics.stability?.tip_limit_ms2 ?? {}));
+  const shaky = margin === undefined ? 0 : Math.min(90, Math.max(0, 10 - margin) + (margin < 0 ? 30 : 0) + 5 * (3 - slack));
+  const tall = 0.3 * Math.max(0, r.metrics.size_mm[2] - 70);
+  const size = [r.metrics.size_mm[1] - (rated === undefined ? 0 : 3 * (rated - 3)) + shaky + tall, r.metrics.part_count];
   return [r.report.geometric_fail_count, ...(state.request?.priority === 'parts' ? size.reverse() : size), r.metrics.unsupported_mm ?? 0, r.metrics.printed_volume_cm3];
 };
 

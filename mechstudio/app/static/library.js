@@ -47,6 +47,8 @@ export function initLibrary({ api, el, onChange, addToDesign }) {
   }
 
   function edit(data, origin) {
+    // every bought part can be given a mass; an empty one stays unknown
+    if (data.category !== 'printer') data.params.mass ??= { value: null, unit: 'g', confidence: 'unknown', source: '' };
     draft = data;
     say('');
     const field = (label, input) => el('label', { className: 'row' }, el('span', { textContent: label }), input);

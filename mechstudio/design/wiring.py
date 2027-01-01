@@ -59,19 +59,41 @@ class Grid:
 
 
 def _search(grid: Grid, blocked: set, start: tuple, goal: tuple, floor: int, limit=120000) -> list | None:
-    def h(c):
-        return math.dist(c, goal)
-
-    queue = [(h(start), 0.0, start, None)]
-    best = {start: 0.0}
-    parent = {start: None}
+    """A* over the grid. Cells are flat integers whose order is that of their (x, y, z),
+    so that equal costs are settled the same way as with tuples."""
+    nx, ny, nz = grid.n
+    if not all(0 <= start[i] < grid.n[i] and 0 <= goal[i] < grid.n[i] for i in range(3)):
+        return None
+    height, deep = nz + 2, (ny + 2) * (nz + 2)      # one closed cell of padding on every side
+    size = (nx + 2) * deep
+    index = lambda c: (c[0] + 1) * deep + (c[1] + 1) * height + c[2] + 1
+    lowest = min(max(floor, 0), nz)
+    column = bytes(1 if z == 0 or z == nz + 1 or z - 1 < lowest else 0 for z in range(height))
+    wall = bytearray(b"\x01" * size)
+    for x in range(1, nx + 1):
+        for y in range(1, ny + 1):
+            at = x * deep + y * height
+            wall[at:at + height] = column
+    for x, y, z in blocked:
+        if 0 <= x < nx and 0 <= y < ny and 0 <= z < nz:
+            wall[(x + 1) * deep + (y + 1) * height + z + 1] = 1
+    moves = [(m, dx * deep + dy * height + dz, dx, dy, dz, math.sqrt(abs(dx) + abs(dy) + abs(dz)))
+             for m, (dx, dy, dz) in enumerate(MOVES)]
+    first, last = index(start), index(goal)
+    best = [1e18] * size
+    parent = [-1] * size
+    best[first] = 0.0
+    apart, push, pop = math.dist, heapq.heappush, heapq.heappop
+    queue = [(math.dist(start, goal), 0.0, first, -1, start[0], start[1], start[2])]
     seen = 0
     while queue:
-        _, cost, cell, heading = heapq.heappop(queue)
-        if cell == goal:
+        _, cost, cell, heading, x, y, z = pop(queue)
+        if cell == last:
             path = []
-            while cell is not None:
-                path.append(cell)
+            while cell != -1:
+                i, rest = divmod(cell, deep)
+                j, k = divmod(rest, height)
+                path.append((i - 1, j - 1, k - 1))
                 cell = parent[cell]
             return path[::-1]
         if cost > best[cell]:
@@ -79,17 +101,17 @@ def _search(grid: Grid, blocked: set, start: tuple, goal: tuple, floor: int, lim
         seen += 1
         if seen > limit:
             return None
-        for move in MOVES:
-            nxt = (cell[0] + move[0], cell[1] + move[1], cell[2] + move[2])
-            if nxt != goal and (nxt in blocked or nxt[2] < floor or
-                                not all(0 <= nxt[i] < grid.n[i] for i in range(3))):
+        for m, offset, dx, dy, dz, step in moves:
+            nxt = cell + offset
+            if wall[nxt] and nxt != last:
                 continue
-            step = math.sqrt(abs(move[0]) + abs(move[1]) + abs(move[2]))
-            total = cost + step + (TURN_COST if heading is not None and move != heading else 0.0)
-            if total < best.get(nxt, 1e18):
+            total = cost + step + (0.0 if heading < 0 or m == heading else TURN_COST)
+            if total < best[nxt]:
                 best[nxt] = total
                 parent[nxt] = cell
-                heapq.heappush(queue, (total + h(nxt) * 1.6, total, nxt, move))
+                ax, ay, az = x + dx, y + dy, z + dz
+                push(queue, (total + apart((ax, ay, az), goal) * 1.6,
+                             total, nxt, m, ax, ay, az))
     return None
 
 

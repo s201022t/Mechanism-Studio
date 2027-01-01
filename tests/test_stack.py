@@ -61,7 +61,7 @@ def test_a_thin_wall_stands_between_the_motors_and_the_plugs_clear_it(built):
     assert wall[1][0] - wall[0][0] <= 1.0
     # the way the plug has to leave is reported as something to check, never as passed
     found = {c["id"]: c["status"] for c in result["report"]["checks"]}
-    assert found["motor_plug_direction"] == "UNKNOWN"
+    assert found["motor_plug_envelope"] == "UNKNOWN"
 
 
 def test_casters_on_both_sides_widen_the_support(built):
@@ -100,9 +100,11 @@ def test_unsupported_requests_are_refused_not_bent_to_fit(changes):
         base.generate(asked(**changes), LIBRARY, BOX)
 
 
-def test_auto_offers_both_ways_and_leaves_arms_to_the_plate():
+def test_auto_offers_both_ways_and_gives_an_arm_only_a_free_deck():
     assert {search.family(l) for l in base.layouts(asked())} == {"plate", "stack-box", "stack-beam"}
-    assert {search.family(l) for l in base.layouts(asked(arm={"mechanism": "gripper"}))} == {"plate"}
+    with_arm = base.layouts(asked(arm={"mechanism": "gripper"}))
+    assert {search.family(l) for l in with_arm} == {"plate", "stack-box"}
+    assert all(l["controller"] == "rear" and l["battery"] != "top" for l in with_arm if l.get("frame"))
     assert {search.family(l) for l in base.layouts()} == {"plate"}
     with pytest.raises(DesignError):
         base.layouts(asked(architecture="tower"))

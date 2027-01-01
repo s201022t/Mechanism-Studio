@@ -52,3 +52,6 @@ Read `docs/T00-4_DESIGN_QUALITY.md` and `docs/T00-4_OWNER_ANSWERS.md` before con
 
 ## T00-7 最新優先指示
 `docs/T00-7_WRO_PRACTICAL_REDESIGN.md` と `docs/T00-7_NEXT_PROMPT.md` を最優先で実行。旧配置制約・寸法既定値と矛盾する場合はT00-7を優先。既存検証基準は維持。
+
+## T00-7 追加指示(2027-01-02)
+`docs/T00-7_ADDENDUM_2027-01-02.md` を読み、他のT00-7文書と矛盾する場合はこれを優先する。

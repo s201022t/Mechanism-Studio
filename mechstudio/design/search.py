@@ -53,6 +53,7 @@ def liking(layout: dict, preferences: dict | None) -> float:
 
 STEADY_MM = 10.0        # a worst-case margin below this counts against a design, millimetre for millimetre
 MAY_TIP_MM = 30.0       # added when some possible set of masses would leave it tipping
+BRISK = 3.0             # m/s2 it should stand without tipping; each one short counts like 5 mm of length
 
 
 def shakiness(metrics: dict) -> float:
@@ -61,7 +62,17 @@ def shakiness(metrics: dict) -> float:
     if not found:
         return 0.0
     margin = found["margin_mm"]
-    return min(90.0, max(0.0, STEADY_MM - margin) + (MAY_TIP_MM if margin < 0 else 0.0))
+    slack = min(found.get("tip_limit_ms2", {}).values(), default=BRISK)
+    return min(90.0, max(0.0, STEADY_MM - margin) + (MAY_TIP_MM if margin < 0 else 0.0)
+               + 5.0 * max(0.0, BRISK - slack))
+
+
+LOW_MM, TALL_WEIGHT = 70.0, 0.3     # each mm of height above this counts like 0.3 mm of length
+
+
+def handicap(metrics: dict) -> float:
+    """Soft preferences as millimetres of length: never negative, so a length bound stays a bound."""
+    return shakiness(metrics) + TALL_WEIGHT * max(0.0, metrics["size_mm"][2] - LOW_MM)
 
 
 def score(result: dict, priority: str = "size", preferences: dict | None = None) -> tuple:
@@ -71,7 +82,7 @@ def score(result: dict, priority: str = "size", preferences: dict | None = None)
     otherwise equal designs, better supported wires come before a little less plastic.
     """
     report, m = result["report"], result["metrics"]
-    first, second = m["size_mm"][1] - liking(result.get("layout", {}), preferences) + shakiness(m), m["part_count"]
+    first, second = m["size_mm"][1] - liking(result.get("layout", {}), preferences) + handicap(m), m["part_count"]
     if priority == "parts":
         first, second = second, first
     return (report["geometric_fail_count"], first, second, m.get("unsupported_mm", 0.0),
@@ -108,7 +119,7 @@ def cannot_beat(bound: dict, best: dict, constant: int, priority: str = "size", 
     """
     parts, length = constant + bound["extra_parts"], round(bound["length"], 1)
     # the best one's length as ranked; a bound carries no penalty, so it stays a bound
-    found = (best["metrics"]["size_mm"][1] + shakiness(best["metrics"]), best["metrics"]["part_count"])
+    found = (best["metrics"]["size_mm"][1] + handicap(best["metrics"]), best["metrics"]["part_count"])
     bounds = (length - 0.05 - favour, parts)
     if priority == "parts":
         found, bounds = found[::-1], bounds[::-1]

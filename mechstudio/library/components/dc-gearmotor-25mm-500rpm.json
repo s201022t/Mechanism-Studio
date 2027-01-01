@@ -26,7 +26,7 @@
       "unit": "mm",
       "confidence": "derived",
       "source": "docs/COMPONENT_DIMENSION_REGISTER.md 2027-01-01: owner's total of about 56.5 mm without the shaft, less the 19 mm gearbox",
-      "note": "motor can with encoder; not measured on its own. Whether the plug is inside the 56.5 mm is not known"
+      "note": "motor can with encoder; not measured on its own. The 56.5 mm includes the encoder terminals and the plug (owner, 2027-01-01): nothing is added behind it"
     },
     "shaft_diameter": {
       "value": 4.0,
@@ -124,31 +124,32 @@
       "unit": "mm",
       "confidence": "unknown",
       "source": "",
-      "note": ""
+      "note": "plug across the can"
     },
     "connector_height": {
       "value": null,
       "unit": "mm",
       "confidence": "unknown",
       "source": "",
-      "note": ""
+      "note": "plug along the shaft axis, inside the 56.5 mm"
     },
     "connector_depth": {
       "value": null,
       "unit": "mm",
       "confidence": "unknown",
       "source": "",
-      "note": ""
+      "note": "radial room beyond the can for the plug and its wire; not measured"
     }
   },
   "notes": [
     "6-pin 2 mm pitch connector; envelope not measured.",
-    "Exact model number unknown."
+    "Exact model number unknown.",
+    "Plug direction is radial, at right angles to the two mounting holes."
   ],
   "ports": [
     {
       "name": "leads",
-      "face": "-x",
+      "face": "radial",
       "at": [
         0,
         0,
@@ -158,7 +159,7 @@
       "diameter": 5,
       "bend_radius": null,
       "confidence": "assumed",
-      "note": "Position not documented. Assumed for space reservation only; check the real part",
+      "note": "Leaves the can at right angles to the line of the mounting holes (owner, 2027-01-01). How far it stands out is not measured",
       "diameter_confidence": "planning"
     }
   ]

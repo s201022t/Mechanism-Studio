@@ -147,6 +147,23 @@ def selection(request: dict, params: Params) -> dict[str, list[str]]:
 
 PLUG_ROOM = 9.0
 
+# The motor plug leaves the can radially, at right angles to the line through the two
+# mounting holes (owner, 2027-01-01). Turning the motor turns holes and plug together.
+PLUGS = {"up": (0.0, 0.0, 1.0), "front": (0.0, 1.0, 0.0), "rear": (0.0, -1.0, 0.0), "down": (0.0, 0.0, -1.0)}
+
+
+def motor_plug(request: dict, layout: dict, default: str) -> str:
+    plug = layout.get("plug") or request.get("motor_plug") or default
+    if plug not in PLUGS:
+        raise DesignError("motor_plug は up / front / rear / down で指定してください", "missing_input", ["motor_plug"])
+    return plug
+
+
+def motor_holes(plug: str, spacing: float) -> list[tuple]:
+    """(dy, dz) of the two mounting holes from the shaft: across the plug direction."""
+    half = spacing / 2
+    return [(-half, 0.0), (half, 0.0)] if plug in ("up", "down") else [(0.0, -half), (0.0, half)]
+
 
 def _footprint(params: Params, component_id: str, role: str, index: int) -> Item:
     component = params.component(component_id)
@@ -248,7 +265,7 @@ def _motor_shape(p: Params, motor: str, face_x: float, side: float, axis_z: floa
 
 
 def drive(design: Design, add_instance, roles: dict, face_x: float, wall_outer: float, track: float,
-          axis_z: float) -> None:
+          axis_z: float, plug: str) -> None:
     """The two gear motors with their wheels, which every frame carries the same way."""
     p, r = design.params, design.params.rules
     motor, tire = roles["motor"][0], roles["tire"][0]
@@ -263,7 +280,7 @@ def drive(design: Design, add_instance, roles: dict, face_x: float, wall_outer: 
     shaft_l = p.get(motor, "shaft_length")
     for name, side in SIDES:
         add_instance(f"motor:{name}", motor, "motor", _motor_shape(p, motor, face_x, side, axis_z),
-                     {"face": [side * face_x, 0.0, axis_z], "direction": [side, 0.0, 0.0]},
+                     {"face": [side * face_x, 0.0, axis_z], "direction": [side, 0.0, 0.0], "plug": PLUGS[plug]},
                      stage=1.0 if side < 0 else 1.1,
                      removal=((-side * (shaft_l + 0.5), 0, 0), (-side * (shaft_l + 0.5), 0, 60.0)))
         x0, x1 = sorted((side * tire_inner, side * (tire_inner + wheel_w)))
@@ -360,9 +377,11 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
     if plate_bottom < r["min_ground_clearance"]:
         raise DesignError(f"ground clearance {plate_bottom:.1f} mm is below the rule; use a larger wheel "
                           f"or a thinner plate", "no_solution")
-    if motor_gap < 2 * conn[2]:
-        raise DesignError(f"motor rear gap {motor_gap:.1f} mm cannot take two connectors of depth {conn[2]:g} mm; "
-                          f"increase track_mm by at least {2 * conn[2] - motor_gap:.1f} mm", "no_solution")
+    # the leads leave towards the controller; the other way round they cannot always get past it
+    plug = motor_plug(request, layout, "front" if layout.get("controller") == "front" else "rear")
+    if motor_gap < 1.0:                      # the plugs are inside the 56.5 mm; only the cans must not meet
+        raise DesignError(f"左右のモータの後端が当たります(トレッド track_mm を {1.0 - motor_gap:.1f} mm 以上広げてください)",
+                          "no_solution")
     if spacing / 2 - counterbore / 2 < boss_d / 2 + r["boss_clearance"] + r["min_wall"] - 1e-9:
         raise DesignError("motor screw counterbores would break into the boss hole", "geometry")
     if caster_h > plate_bottom + 1e-9:
@@ -701,10 +720,10 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
                                     [kernel.cylinder((x0 - 1, 0, axis_z), (1, 0, 0), body_d / 2 + 0.2, x1 - x0 + 2)])
                 add.append(saddle)
                 keepout.append(_rect(x0, -body_d / 2 * 0.75, x1, body_d / 2 * 0.75))
-        for dz in (-spacing / 2, spacing / 2):
-            cuts.append(kernel.cylinder((side * (face_x - 1), 0, axis_z + dz), (side, 0, 0),
+        for dy, dz in motor_holes(plug, spacing):
+            cuts.append(kernel.cylinder((side * (face_x - 1), dy, axis_z + dz), (side, 0, 0),
                                         clearance / 2, wall_t + 2))
-            cuts.append(kernel.cylinder((side * wall_outer, 0, axis_z + dz), (-side, 0, 0),
+            cuts.append(kernel.cylinder((side * wall_outer, dy, axis_z + dz), (-side, 0, 0),
                                         counterbore / 2, head_h))
         cuts.append(kernel.cylinder((side * (face_x - 1), 0, axis_z), (side, 0, 0),
                                     boss_d / 2 + r["boss_clearance"], wall_t + 2))
@@ -1048,9 +1067,9 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
 
     # motor screws and controller board screws
     for name, side in SIDES:
-        for i, dz in enumerate((-spacing / 2, spacing / 2)):
+        for i, (dy, dz) in enumerate(motor_holes(plug, spacing)):
             seat_x = side * (wall_outer - head_h)
-            design.fasteners.append(Fastener(f"motor_{name}:screw_{i + 1}", (seat_x, 0.0, axis_z + dz),
+            design.fasteners.append(Fastener(f"motor_{name}:screw_{i + 1}", (seat_x, dy, axis_z + dz),
                                              (-side, 0.0, 0.0), 6, 1.2, into="component", thread=thread))
     if controller_item.fixing == "screwed":
         cz = board_surface + controller_item.lift + p.value(controller, "board_thickness").value
@@ -1064,7 +1083,7 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
         design.instances.append(Instance(key, component_id, role, shape, pose,
                                          p.component(component_id).color, **extra))
 
-    drive(design, add_instance, roles, face_x, wall_outer, track, axis_z)
+    drive(design, add_instance, roles, face_x, wall_outer, track, axis_z, plug)
     for item, x, y in placed:
         if item.role == "arm":
             continue
@@ -1302,6 +1321,10 @@ def layouts(request: dict | None = None) -> list[dict]:
                     for caster in ("rear", "front"):
                         result.append({"controller": controller, "rotate_controller": rotate,
                                        "battery": battery, "boards": boards, "caster": caster})
+    if request and request.get("arm") and architecture == "auto":
+        from . import stack              # the arm takes the deck: only with the controller standing behind
+        stacked = [l for l in stack.layouts() if l["frame"] == "box" and l["controller"] == "rear"
+                   and l["battery"] != "top"]
     if request and request.get("arm"):
         result = [{**layout, "arm_mount": mount} for layout in result for mount in ("raised", "level")]
         # with an arm ahead, length matters: also try the sensors next to the motors

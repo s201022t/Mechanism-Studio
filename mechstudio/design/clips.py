@@ -93,6 +93,9 @@ def place(design) -> None:
                 z0, z1 = min(z0, lo[2] + dz), max(z1, hi[2] + dz)
             if (hi[2] > face + 0.5 and lo[2] < face + MAX_HEIGHT) if way > 0 else lo[2] < face - 0.5:
                 rects.append((x0, y0, x1, y1, z0, z1))     # the space the part sweeps through
+        for lead in design.cable_passes:           # a plug goes through here, so no post grows in it
+            (x, y), (w, h) = lead["centre"], lead["connector"]
+            rects.append((x - w / 2 - 1.0, y - h / 2 - 1.0, x + w / 2 + 1.0, y + h / 2 + 1.0, *lead["z_range"]))
         taken.append(rects)
     screws = {way: [(f.seat[0], f.seat[1]) for f in design.fasteners if f.direction[2] * way < -0.5]
               for way in (1, -1)}

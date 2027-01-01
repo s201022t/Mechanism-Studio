@@ -31,8 +31,10 @@ DENSITY = {
 OTHER = (0.2e-3, 3.0e-3)
 
 
-def masses(design) -> list[dict]:
-    """Every part with its volume centre and the mass it may have, in grams."""
+def masses(design, printed_g: dict | None = None) -> list[dict]:
+    """Every part with its volume centre and the mass it may have, in grams.
+
+    ``printed_g`` gives the slicer's filament weight of printed parts by name."""
     found = []
     for inst in design.instances:
         known = design.params.value(inst.component_id, "mass")
@@ -50,8 +52,10 @@ def masses(design) -> list[dict]:
                       "at": kernel.center_of_volume(inst.shape)})
     for name, shape in design.printed.items():
         volume = kernel.volume(shape)
-        found.append({"name": name, "role": "printed", "low": volume * PLA * PRINTED_FILL[0],
-                      "high": volume * PLA, "basis": "bounds", "at": kernel.center_of_volume(shape)})
+        sliced = (printed_g or {}).get(name)
+        low, high = (sliced * 0.95, sliced * 1.05) if sliced else (volume * PLA * PRINTED_FILL[0], volume * PLA)
+        found.append({"name": name, "role": "printed", "low": low, "high": high,
+                      "basis": "slicer" if sliced else "bounds", "at": kernel.center_of_volume(shape)})
     return found
 
 
@@ -110,6 +114,54 @@ def reach(polygon: list[tuple], point: tuple, direction: tuple) -> float:
 PUSH = {"forward_start": (0.0, -1.0), "sudden_stop": (0.0, 1.0), "turn_left": (1.0, 0.0), "turn_right": (-1.0, 0.0)}
 
 
+def state(parts: list[dict], polygon: list[tuple]) -> dict:
+    """Centre-of-mass box, worst margin and tipping limits for one set of masses and one pose."""
+    low = [extreme(parts, axis, -1.0) for axis in range(3)]
+    high = [extreme(parts, axis, 1.0) for axis in range(3)]
+    corners = [(x, y) for x in (low[0], high[0]) for y in (low[1], high[1])]
+    if len(polygon) < 3:
+        return {"low": low, "high": high, "margin": float("-inf"), "tips": True, "limits": {n: 0.0 for n in PUSH}}
+    # certainly outside: the whole box of possible centres lies beyond one edge
+    certain = any(all((cx - x) * nx + (cy - y) * ny < 0 for cx, cy in corners)
+                  for (x, y), (nx, ny) in _edges(polygon))
+    limits = {name: max(0.0, min(reach(polygon, c, d) for c in corners)) * G / high[2] for name, d in PUSH.items()}
+    return {"low": low, "high": high, "margin": min(margin(polygon, c) for c in corners), "tips": certain,
+            "limits": limits}
+
+
+def load_of(design) -> float | None:
+    """Mass of the handled object in grams, from the request; None when it is not given."""
+    arm = design.request.get("arm") or {}
+    target = arm.get("object") or {}
+    if target.get("mass_g"):
+        return float(target["mass_g"])
+    return float(arm["load_n"]) / G * 1000.0 if arm.get("load_n") else None
+
+
+def arm_poses(design, parts: list[dict]) -> list[list[dict]]:
+    """The same masses with the arm moved and the object held, for each modelled pose."""
+    arm = design.facts.get("arm") or {}
+    grams, target = load_of(design), (design.request.get("arm") or {}).get("object") or {}
+    if not grams:
+        return []
+    tall = float(target.get("height_mm", 0.0))
+    held = lambda at: {"name": "object", "role": "object", "low": grams, "high": grams, "basis": "request", "at": at}
+    if "pick" in arm:
+        pick = arm["pick"]
+        moving = {*pick["carried"], *pick["screws"], pick["servo"]}
+        x, y, z = pick["object_at"]
+        found = []
+        for way in pick["raised"]:
+            shifted = [dict(q, at=tuple(q["at"][i] + way[i] for i in range(3))) if q["name"] in moving else q
+                       for q in parts]
+            found.append(shifted + [held((x + way[0], y + way[1], z + tall / 2 + way[2]))])
+        return found
+    if "jaw" in arm:
+        jaw = arm["jaw"]
+        return [parts + [held((jaw["x"], sum(jaw["y"]) / 2, jaw["z_low"] + tall / 2))]]
+    return []
+
+
 def evaluate(design, parts: list[dict] | None = None) -> dict:
     parts = parts or masses(design)
     contacts = []
@@ -120,31 +172,33 @@ def evaluate(design, parts: list[dict] | None = None) -> dict:
         elif inst.role == "caster":
             contacts.append(tuple(inst.pose["centre"][:2]))
     polygon = hull(contacts)
-    low = [extreme(parts, axis, -1.0) for axis in range(3)]
-    high = [extreme(parts, axis, 1.0) for axis in range(3)]
+    empty = state(parts, polygon)
+    loaded = [state(pose, polygon) for pose in arm_poses(design, parts)]
+    every = [empty, *loaded]
+    worst = min(s["margin"] for s in every)
+    limits = {n: round(min(s["limits"][n] for s in every), 2) for n in PUSH}
+    low, high = empty["low"], empty["high"]
     mid = [(a + b) / 2 for a, b in zip(low, high)]
-    corners = [(x, y) for x in (low[0], high[0]) for y in (low[1], high[1])]
-    if len(polygon) < 3:
-        worst, certain = float("-inf"), True
-        limits = {name: 0.0 for name in PUSH}
-    else:
-        worst = min(margin(polygon, c) for c in corners)
-        # certainly outside: the whole box of possible centres lies beyond one edge
-        certain = any(all((cx - x) * nx + (cy - y) * ny < 0 for cx, cy in corners)
-                      for (x, y), (nx, ny) in _edges(polygon))
-        limits = {name: round(max(0.0, min(reach(polygon, c, d) for c in corners)) * G / high[2], 2)
-                  for name, d in PUSH.items()}
-    casters = sorted({round(y, 2) for _, y in contacts[2:]}) if len(contacts) > 2 else []
+    # share of the weight on the driven wheels. One line of casters fixes it; with casters on
+    # both sides a rigid body does not, and only the possible range can be given.
+    behind = [y for _, y in contacts[2:] if y < 0]
+    ahead = [y for _, y in contacts[2:] if y > 0]
+    ys = [v for s in every for v in (s["low"][1], s["high"][1])]
+    clip = lambda v: round(max(0.0, min(1.0, v)), 3)
     drive = None
-    if casters and (casters[-1] < 0 or casters[0] > 0) and len(casters) == 1:
-        share = [(casters[0] - y) / casters[0] for y in (low[1], high[1])]
-        drive = [round(max(0.0, min(1.0, v)), 3) for v in sorted(share)]
+    if behind and ahead:
+        most = [1 - max(y, 0.0) / max(ahead) - max(-y, 0.0) / -min(behind) for y in (min(ys), max(ys))]
+        drive = [0.0, clip(max(most) if min(ys) * max(ys) > 0 else 1.0)]
+    elif len({round(y, 2) for y in behind + ahead}) == 1:
+        line = (behind + ahead)[0]
+        drive = sorted(clip((line - y) / line) for y in (min(ys), max(ys)))
     return {
         "mass_g": [round(sum(p["low"] for p in parts)), round(sum(p["high"] for p in parts))],
         "measured_parts": sum(p["basis"] in EXACT for p in parts), "parts": len(parts),
         "com_mm": [round(v, 1) for v in mid], "com_low": [round(v, 1) for v in low],
         "com_high": [round(v, 1) for v in high], "support": [[round(x, 1), round(y, 1)] for x, y in polygon],
-        "margin_mm": round(worst, 1), "tips": certain, "tip_limit_ms2": limits,
-        # share of the weight on the driven wheels; only defined with one line of casters
+        "margin_mm": round(worst, 1), "empty_margin_mm": round(empty["margin"], 1),
+        "tips": any(s["tips"] for s in every), "tip_limit_ms2": limits,
+        "object_g": None if load_of(design) is None else round(load_of(design), 1), "arm_poses": len(loaded),
         "drive_load": drive,
     }

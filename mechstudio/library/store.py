@@ -52,7 +52,7 @@ def _parse_ports(owner: str, raw: list) -> list[dict]:
         if not name or name in names:
             raise LibraryError(f"{owner}: every port needs a unique name")
         names.add(name)
-        if port.get("face") not in {"+x", "-x", "+y", "-y", "+z", "-z"} or len(port.get("at", [])) != 3:
+        if port.get("face") not in {"+x", "-x", "+y", "-y", "+z", "-z", "radial"} or len(port.get("at", [])) != 3:
             raise LibraryError(f"{owner}.{name}: port needs a face and a 3D position")
         if port.get("confidence") not in CONFIDENCE:
             raise LibraryError(f"{owner}.{name}: port needs an evidence level")
@@ -114,6 +114,10 @@ def _updated(own: Component, shipped: Component | None) -> Component:
         found = own.params.get(name)
         if own.id == component_id and shipped and found and (found.value, found.confidence) == (value, confidence):
             own.params[name] = shipped.params[name]
+    # the shipped motor plug used to be assumed to leave along the shaft axis; a user copy of that follows
+    if shipped and own.id == "dc-gearmotor-25mm-500rpm" and any(
+            p.get("name") == "leads" and p.get("face") == "-x" and p.get("confidence") == "assumed" for p in own.ports):
+        own.ports[:] = [dict(p) for p in shipped.ports]
     return own
 
 

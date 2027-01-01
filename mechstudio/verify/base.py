@@ -264,15 +264,17 @@ def verify(design: Design) -> Report:
     for inst in design.instance("motor"):
         face, direction = inst.pose["face"], inst.pose["direction"]
         found = []
-        for dz in (-spacing / 2, spacing / 2):
-            point = (face[0], face[1], face[2] + dz)
+        across = inst.pose["plug"]            # the holes lie at right angles to the plug
+        along = (0.0, 1.0, 0.0) if abs(across[2]) > 0.5 else (0.0, 0.0, 1.0)
+        for sign in (-1, 1):
+            point = tuple(face[i] + sign * spacing / 2 * along[i] for i in range(3))
             hole = _find_hole(all_holes, point, direction, screw_hole - 0.2, screw_hole + 0.2)
             if hole is None:
-                missing.append(f"{inst.key} z={point[2]:.2f}")
+                missing.append(f"{inst.key} y={point[1]:.2f} z={point[2]:.2f}")
                 continue
             found.append(hole)
         if len(found) == 2:
-            measured[inst.key] = round(abs(found[1].point[2] - found[0].point[2]), 3)
+            measured[inst.key] = round(sum((found[1].point[i] - found[0].point[i]) * along[i] for i in range(3)), 3)
     report.add("motor_mount_holes", "モータ固定穴2箇所が部品データの位置にある",
                not missing and all(abs(v - spacing) < 0.05 for v in measured.values()),
                "欠落: " + ", ".join(missing) if missing else "", measured=measured, required=spacing,
@@ -287,11 +289,14 @@ def verify(design: Design) -> Report:
         if board.pose["rotated"]:
             px, py, ox, oy = py, px, -oy, ox
         cx, cy, cz = board.pose["centre"]
+        # the board's own frame: origin on its underside, u and v along it, w out of the component side
+        origin, ex, ey, ez = board.pose.get("frame") or ((cx, cy, cz), (1, 0, 0), (0, 1, 0), (0, 0, 1))
         absent = []
         for sx in (-1, 1):
             for sy in (-1, 1):
-                point = (cx + ox + sx * px / 2, cy + oy + sy * py / 2, cz - 0.5)
-                pilot = _find_hole(all_holes, point, (0, 0, 1),
+                u, v = ox + sx * px / 2, oy + sy * py / 2
+                point = tuple(origin[i] + u * ex[i] + v * ey[i] - 0.5 * ez[i] for i in range(3))
+                pilot = _find_hole(all_holes, point, tuple(ez),
                                    r["m3_pilot"] - 0.15, r["m3_pilot"] + 0.15)
                 if pilot is None:
                     absent.append((round(point[0], 2), round(point[1], 2)))
@@ -380,9 +385,10 @@ def verify(design: Design) -> Report:
                    f"経路を塞ぐ: {hits}" if hits else "開口の直上直下のみ検査",
                    required=[w, h], inputs=p.evidence(f"{mid}.connector_width", f"{mid}.connector_height"))
     wiring.check_routes(design, report, everything)
-    if design.facts.get("port_overrides"):
-        report.add("motor_plug_direction", "モータの端子を軸方向でなく横へ出せる", Status.UNKNOWN,
-                   "隔壁があるため、軸方向に伸びる端子は入りません。端子の位置と向きを実物で確認してください(前向きに出る想定です)")
+    plug = design.instance("motor")[0].pose["plug"]
+    report.add("motor_plug_envelope", "モータ端子の胴からの張り出しと線の曲げが収まる", Status.UNKNOWN,
+               f"端子は固定穴に直角に出ます(この案は{'上' if plug[2] > 0 else '下' if plug[2] < 0 else '前' if plug[1] > 0 else '後ろ'}向き)。"
+               "張り出し量と曲げ半径は未実測で、仮の寸法で空間を確保しています")
 
     # ground, contact, support
     lows = {n: kernel.bbox(s)[0][2] for n, s in printed.items()     # the wheels touch the ground by design
@@ -405,7 +411,9 @@ def verify(design: Design) -> Report:
     report.add("support_balance", "重心が車輪とキャスターの支持範囲内(静止時)",
                Status.FAIL if stable["tips"] else
                (Status.PASS if every_mass_known and stable["margin_mm"] > 0 else Status.UNKNOWN),
-               f"最悪の転倒余裕 {stable['margin_mm']:.1f} mm。{mass_text}", measured=stable["margin_mm"], required=0.0)
+               f"最悪の転倒余裕 {stable['margin_mm']:.1f} mm。{mass_text}"
+               + (f"。アーム{stable['arm_poses']}姿勢と対象物{stable['object_g']:g} gを含む(荷なし {stable['empty_margin_mm']:.1f} mm)"
+                  if stable["arm_poses"] else "。搬送物の質量か姿勢がないため、荷を持った状態は未評価" if design.request.get("arm") else ""), measured=stable["margin_mm"], required=0.0)
     limits = stable["tip_limit_ms2"]
     report.add("dynamic_stability", "急発進・急停止・旋回で倒れない", Status.UNKNOWN,
                f"倒れない加速度の上限: 急発進 {limits['forward_start']}、急停止 {limits['sudden_stop']}、"

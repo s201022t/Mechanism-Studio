@@ -72,6 +72,21 @@ class Unit:
         centre = (self.plate[1] + self.plate[3]) / 2
         return min(b[0][1] for b in boxes) - centre, max(b[1][1] for b in boxes) - centre
 
+    def hanging_back(self) -> float | None:
+        """The rearmost point of what reaches below the mounting plate, from the plate centre."""
+        cy = (self.plate[1] + self.plate[3]) / 2
+        found = []
+        for shape in list(self.stage["printed"].values()) + [i.shape for i in self.built.instances]:
+            shape = kernel.rotate(shape, (0, 0, 0), (0, 0, 1), self.turn)
+            low, high = kernel.bbox(shape)
+            if low[2] >= self.bottom - 0.5:
+                continue
+            below = kernel.common(shape, kernel.box(low[0] - 1, low[1] - 1, low[2] - 1,
+                                                    high[0] + 1, high[1] + 1, self.bottom - 0.5))
+            if kernel.volume(below) > 0.5:
+                found.append(kernel.bbox(below)[0][1] - cy)
+        return min(found) if found else None
+
     def reaching(self, request: dict, library: dict, centre_y: float, front_y: float,
                  plate_top: float, ground_clearance: float, plate_surface: float | None = None,
                  check: bool = True) -> "Unit":
