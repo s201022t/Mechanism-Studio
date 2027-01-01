@@ -402,7 +402,9 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
         tops = [item.lift + item.size[2] for item, _, _ in placed]
         if mounted:                                  # plugged modules stand on the breadboard
             tops.append(host.size[2] + r["header_gap"] + max(child.size[2] for child, _, _ in mounted))
-        arm_rise = max(tops + [fixtures.LIP_T]) + 10.0           # room for plugs and wires underneath
+        # room for plugs and wires underneath; more when the arm comes back over the small boards
+        room = 18.0 if layout.get("sensors") == "inner" else 10.0
+        arm_rise = max(tops + [fixtures.LIP_T]) + room
         half = arm_item.span(1) / 2
         floor = max(deck_front if deck else 0.0, motor_zone) + g + half     # clear of deck and motor walls
         placed.append((arm_item, 0.0, max(floor, ends["front"] - half)))     # it may overhang the plate
@@ -468,6 +470,53 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
             y += 1.0
         return sign * y
 
+    # "inner" puts the line sensors next to the motors, under the boards, with the
+    # caster beyond them, so that the three do not stand in line one after another
+    inner_sensors = layout.get("sensors") == "inner"
+    screwed_sensor = bool(sensors) and sensors[0].fixing == "screwed_nut"
+    sensor_places, solid = [], []             # solid: where the plate itself is used by the sensors
+    span = depth = sensor_y = 0.0
+
+    def place_sensors():
+        nonlocal span, depth, sensor_y
+        fence = fixtures.FIT + fixtures.FENCE_T
+        behind = 0.0                              # room for the plug and the slot its wire goes up through
+        if screwed_sensor:
+            if len({item.component_id for item in sensors}) > 1:
+                raise DesignError("all line sensors must be the same part", "no_solution")
+            spec = ports.port_specs(SimpleNamespace(params=p, request=request), sensors[0].component_id)["signal"]
+            behind = spec["depth"] + 8.0
+            fence = r["min_wall"] + fixtures.FIT / 2
+        depth = max(s.size[1] for s in sensors) + (behind if screwed_sensor
+                                                   else 2 * (fixtures.FIT + fixtures.CLIP_W))
+        width = max(s.size[0] for s in sensors) + 2 * fence
+        if len(sensors) > 1 and pitch_sensor < width + 0.5:
+            raise DesignError("line sensors overlap at this pitch", "no_solution")
+        span = pitch_sensor * (len(sensors) - 1) + width
+        if span > 2 * half_w:
+            raise DesignError("line sensor array is wider than the base", "no_solution")
+        nearest = motor_zone + depth / 2 + g
+        if not inner_sensors:
+            nearest = max(nearest, ends["front"] - depth / 2)
+        sensor_y = outward(1.0, nearest, span / 2, depth / 2)
+        ends["front"] = max(ends["front"], sensor_y + depth / 2)
+        for i, sensor in enumerate(sensors):
+            x = (i - (len(sensors) - 1) / 2) * pitch_sensor
+            if not screwed_sensor and sensor.size[2] + fixtures.LIP_T > plate_bottom - r["min_ground_clearance"]:
+                raise DesignError("line sensor does not fit under the plate", "no_solution")
+            sensor_places.append((sensor, x, sensor_y + behind / 2))
+        if screwed_sensor:                        # the plug space under the plate is taken too
+            under.append(_rect(-span / 2, sensor_y - depth / 2, span / 2, sensor_y + depth / 2))
+            for item, x, y in sensor_places:
+                front = y + item.size[1] / 2
+                slot_y = front - item.size[1] - (behind - 8.0) - 4.0
+                solid.append(_rect(x - item.size[0] / 2 - 2, front - 17, x + item.size[0] / 2 + 2, front + 2))
+                solid.append(_rect(x - 6, slot_y - 5, x + 6, slot_y + 5))
+
+
+    if sensors and inner_sensors:
+        place_sensors()
+
     caster_zone = layout["caster"]
     caster_sign = 1.0 if caster_zone == "front" else -1.0
     caster_reach = caster_d / 2 + 4.0
@@ -494,40 +543,8 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
         under.append(_rect(cx_ - caster_reach, caster_y - caster_reach, cx_ + caster_reach, caster_y + caster_reach))
     ends[caster_zone] = max(ends[caster_zone], abs(caster_y) + caster_reach)
 
-    sensor_places = []
-    screwed_sensor = bool(sensors) and sensors[0].fixing == "screwed_nut"
-    if sensors:
-        fence = fixtures.FIT + fixtures.FENCE_T
-        behind = 0.0                              # room for the plug and the slot its wire goes up through
-        if screwed_sensor:
-            if len({item.component_id for item in sensors}) > 1:
-                raise DesignError("all line sensors must be the same part", "no_solution")
-            spec = ports.port_specs(SimpleNamespace(params=p, request=request), sensors[0].component_id)["signal"]
-            behind = spec["depth"] + 8.0
-            fence = r["min_wall"] + fixtures.FIT / 2
-        depth = max(s.size[1] for s in sensors) + (behind if screwed_sensor
-                                                   else 2 * (fixtures.FIT + fixtures.CLIP_W))
-        width = max(s.size[0] for s in sensors) + 2 * fence
-        if len(sensors) > 1 and pitch_sensor < width + 0.5:
-            raise DesignError("line sensors overlap at this pitch", "no_solution")
-        span = pitch_sensor * (len(sensors) - 1) + width
-        if span > 2 * half_w:
-            raise DesignError("line sensor array is wider than the base", "no_solution")
-        sensor_y = outward(1.0, max(motor_zone + depth / 2 + g, ends["front"] - depth / 2), span / 2, depth / 2)
-        ends["front"] = max(ends["front"], sensor_y + depth / 2)
-        for i, sensor in enumerate(sensors):
-            x = (i - (len(sensors) - 1) / 2) * pitch_sensor
-            if not screwed_sensor and sensor.size[2] + fixtures.LIP_T > plate_bottom - r["min_ground_clearance"]:
-                raise DesignError("line sensor does not fit under the plate", "no_solution")
-            sensor_places.append((sensor, x, sensor_y + behind / 2))
-        solid = []                                # where the plate itself is used by the sensors
-        if screwed_sensor:                        # the plug space under the plate is taken too
-            under.append(_rect(-span / 2, sensor_y - depth / 2, span / 2, sensor_y + depth / 2))
-            for item, x, y in sensor_places:
-                front = y + item.size[1] / 2
-                slot_y = front - item.size[1] - (behind - 8.0) - 4.0
-                solid.append(_rect(x - item.size[0] / 2 - 2, front - 17, x + item.size[0] / 2 + 2, front + 2))
-                solid.append(_rect(x - 6, slot_y - 5, x + 6, slot_y + 5))
+    if sensors and not inner_sensors:
+        place_sensors()
 
     if unit:        # the arm goes as far forward as its screws allow, sharing the plate with parts under it
         index = next(i for i, (item, _, _) in enumerate(placed) if item.role == "arm")
@@ -1249,4 +1266,6 @@ def layouts(request: dict | None = None) -> list[dict]:
                                        "battery": battery, "boards": boards, "caster": caster})
     if request and request.get("arm"):
         result = [{**layout, "arm_mount": mount} for layout in result for mount in ("raised", "level")]
+        # with an arm ahead, length matters: also try the sensors next to the motors
+        result += [{**layout, "sensors": "inner"} for layout in result if layout["boards"] != "rear"]
     return result

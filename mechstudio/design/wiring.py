@@ -271,14 +271,24 @@ def _attempt(grid, start, end, diameter, radius, cache, routed_cells, floor_z, w
     return line[:3] + [(x, y, max(z, lowest)) for x, y, z in line[3:-3]] + line[-3:]
 
 
+WIDER = 8 * STEP           # extra room around the robot when a wire finds no way inside the usual box
+
+
 def route(design) -> None:
     """Fill design.wires. A wire that cannot be routed is recorded with a reason."""
+    _route(design, 0.0)
+    if any(w["problem"] == "no_path" for w in design.wires):
+        # a connector at the very end of a short robot is approached from beyond that end
+        _route(design, WIDER)
+
+
+def _route(design, wider: float) -> None:
     links = ports.connections(design)
     design.wires = []
     shapes = obstacles(design)
     boxes = [kernel.bbox(s) for s in shapes]
-    lo = [min(b[0][i] for b in boxes) - 10 for i in range(3)]
-    hi = [max(b[1][i] for b in boxes) + 10 for i in range(3)]
+    lo = [min(b[0][i] for b in boxes) - 10 - wider for i in range(3)]
+    hi = [max(b[1][i] for b in boxes) + 10 + wider for i in range(3)]
     lo[2] = max(lo[2], 0.0)
     hi[2] += 16                # plugs on top of the highest board need room above it
     grid = Grid(lo, hi)

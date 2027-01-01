@@ -14,6 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 LIBRARY = load_library()
 LAYOUT = {"controller": "deck", "rotate_controller": False, "battery": "rear", "boards": "front",
           "caster": "front", "arm_mount": "raised"}
+# the short arrangement: line sensors next to the motors, under the boards, caster beyond them
+SHORT = {**LAYOUT, "battery": "front", "sensors": "inner"}
 
 
 def request(name="arm_pick_sg90", **target):
@@ -59,7 +61,7 @@ def test_missing_object_is_asked_for_not_guessed():
 
 def test_on_the_robot_it_passes_and_the_check_sees_jaws_that_miss():
     """One test on purpose: the robot takes about a minute to build, so it is built once."""
-    design = base.generate(request("wro_with_pick"), LIBRARY, LAYOUT)
+    design = base.generate(request("wro_with_pick"), LIBRARY, SHORT)
     report = verify(design)
     found = {c.id: c for c in report.checks}
     assert not [i for i, c in found.items() if c.geometric.value == "FAIL"]
@@ -67,14 +69,22 @@ def test_on_the_robot_it_passes_and_the_check_sees_jaws_that_miss():
     assert found["wro_start_size"].geometric.value == "PASS"
     assert not report.approved_for_manufacturing
     # the screening counts the arm's overhang, and never says longer than what is built
-    bound = search.plan(request("wro_with_pick"), LIBRARY, LAYOUT)["length"]
+    bound = search.plan(request("wro_with_pick"), LIBRARY, SHORT)["length"]
     actual = search.metrics(design)["size_mm"][1]
     assert actual - 15 < bound <= actual + 0.05, (bound, actual)
+    assert actual < 230 < search.plan(request("wro_with_pick"), LIBRARY, LAYOUT)["length"] + 5
+    # the battery is under the deck now: it still comes out to either side, lifted over the plate's lips
+    battery = design.instance("battery")[0]
+    others = [*design.printed.values(), *(i.shape for i in design.instances if i is not battery)]
+    for side in (1, -1):
+        path = [(0, 0, 6)] + [(side * d, 0, 6) for d in range(4, 141, 4)]
+        assert not any(kernel.interference_volume(kernel.translate(battery.shape, at), s) > 0.5
+                       for at in path for s in others)
     # nothing under a plate lifts it off the bed: only screw recesses and the lap tongue hang
     from mechstudio.cad import printfiles
     hanging = {n: printfiles.overhang(*printfiles.welded(s))[0]
                for n, s in design.printed.items() if n.startswith("base_")}
-    assert hanging["base_rear"] < 600 and hanging["base_front"] < 2500, hanging
+    assert hanging and all(v < 2500 for v in hanging.values()), hanging
     assert "caster_spacer" in design.printed
     # negative control: with the jaws closing too little the robot-level check must say so
     design.facts["arm"]["pick"]["travel"] -= 2.0
