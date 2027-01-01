@@ -1,0 +1,90 @@
+{
+ "plate_old": {
+  "request": "examples/wro_two_casters.json",
+  "layout": {
+   "controller": "deck",
+   "rotate_controller": false,
+   "battery": "deck",
+   "boards": "front",
+   "caster": "rear"
+  },
+  "metrics": {
+   "size_mm": [
+    197.0,
+    156.8,
+    74.6
+   ],
+   "printed_volume_cm3": 90.2,
+   "part_count": 18,
+   "cable_length_mm": 691.2,
+   "extension_holes": 14,
+   "unsupported_mm": 54.1
+  },
+  "summary": {
+   "PASS": 9,
+   "FAIL": 0,
+   "UNKNOWN": 27,
+   "NOT_APPLICABLE": 0
+  },
+  "geometric_fail_count": 0,
+  "failed": []
+ },
+ "stack_box": {
+  "request": "examples/wro_two_casters.json",
+  "layout": {
+   "frame": "box",
+   "boards": "front",
+   "caster": "front",
+   "battery": "front"
+  },
+  "metrics": {
+   "size_mm": [
+    197.0,
+    138.2,
+    69.6
+   ],
+   "printed_volume_cm3": 78.9,
+   "part_count": 4,
+   "cable_length_mm": 846.8,
+   "extension_holes": 10,
+   "unsupported_mm": 97.3
+  },
+  "summary": {
+   "PASS": 9,
+   "FAIL": 0,
+   "UNKNOWN": 27,
+   "NOT_APPLICABLE": 0
+  },
+  "geometric_fail_count": 0,
+  "failed": []
+ },
+ "stack_beam": {
+  "request": "examples/wro_two_casters.json",
+  "layout": {
+   "frame": "beam",
+   "boards": "front",
+   "caster": "front",
+   "battery": "front"
+  },
+  "metrics": {
+   "size_mm": [
+    197.0,
+    138.2,
+    69.6
+   ],
+   "printed_volume_cm3": 77.6,
+   "part_count": 5,
+   "cable_length_mm": 846.8,
+   "extension_holes": 10,
+   "unsupported_mm": 118.2
+  },
+  "summary": {
+   "PASS": 9,
+   "FAIL": 0,
+   "UNKNOWN": 27,
+   "NOT_APPLICABLE": 0
+  },
+  "geometric_fail_count": 0,
+  "failed": []
+ }
+}

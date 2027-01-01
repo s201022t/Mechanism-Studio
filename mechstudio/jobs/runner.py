@@ -171,15 +171,17 @@ def run_job(request: dict, directory: Path, *, time_limit: float = 600, max_cand
             results = {r["key"]: r for r in previous.get("results", [])}
     (directory / "control").unlink(missing_ok=True)
 
-    layouts = base.layouts(request)[:max_candidates]
+    every = base.layouts(request)
+    layouts = every[:max_candidates + sum(1 for l in every if l.get("frame"))]    # the frames do not use up the cap
     started = time.monotonic()
     state = {"request": request, "status": "running", "total": len(layouts), "done": 0,
              "results": [], "best": None, "message": "", "pid": os.getpid()}
 
     priority = request.get("priority", "size")
+    preferences = request.get("preferences")
 
     def rank(result: dict) -> tuple:
-        return search.score(result, priority)
+        return search.score(result, priority, preferences)
 
     def snapshot(status: str, message: str) -> None:
         ordered = [results[k] for k in (search.candidate_key(request, l) for l in layouts) if k in results]
@@ -219,7 +221,7 @@ def run_job(request: dict, directory: Path, *, time_limit: float = 600, max_cand
     pending.sort(key=likely)
     # start with the most likely layout of each controller position: the short ones
     # are not always sound, and a first good design should not wait for all of them
-    leads = list({l["controller"]: l for l in reversed(pending)}.values())[::-1]
+    leads = list({(l.get("controller"), l.get("frame")): l for l in reversed(pending)}.values())[::-1]
     leads.sort(key=likely)
     pending = leads + [l for l in pending if l not in leads]
 
@@ -230,11 +232,18 @@ def run_job(request: dict, directory: Path, *, time_limit: float = 600, max_cand
         clean = [r for r in results.values() if r.get("status") == "ok" and r["report"]["geometric_fail_count"] == 0]
         if not clean:
             return
-        best = min(clean, key=rank)
-        constant = best["metrics"]["part_count"] - best["extra_parts"]
+        # each way of building is searched for its own best, so that there is one of each to compare
+        leaders: dict[str, dict] = {}
+        for r in sorted(clean, key=rank):
+            leaders.setdefault(search.family(r["layout"]), r)
         for layout in list(pending):
             key = search.candidate_key(request, layout)
-            if search.cannot_beat(bounds[key], best, constant, priority):
+            best = leaders.get(search.family(layout))
+            if best is None:
+                continue
+            constant = best["metrics"]["part_count"] - best["extra_parts"]
+            favour = search.liking(layout, preferences) - search.liking(best["layout"], preferences)
+            if search.cannot_beat(bounds[key], best, constant, priority, favour):
                 pending.remove(layout)
                 results[key] = {"key": key, "layout": layout, "status": "skipped", "kind": "not_competitive",
                                 "message": "最良候補より長くなるか部品が増えるため生成していません", "missing": []}
@@ -298,7 +307,8 @@ def run_job(request: dict, directory: Path, *, time_limit: float = 600, max_cand
         result = results.get(search.candidate_key(request, layout))
         if result and result.get("status") == "ok":
             result.pop("duplicate_of", None)
-            first = seen.setdefault(result["signature"], result["key"])
+            # two ways of building can hold the bought parts in the same places and still differ
+            first = seen.setdefault((search.family(layout), result["signature"]), result["key"])
             if first != result["key"]:
                 result["duplicate_of"] = first
 

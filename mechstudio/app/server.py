@@ -18,7 +18,8 @@ from pathlib import Path
 
 from ..design import base
 from ..design.params import DesignError
-from ..jobs import improve
+from ..jobs import improve, ratings
+from ..jobs.runner import code_stamp
 from ..library import store
 from ..library.store import LibraryError, load_library
 from ..verify import competition
@@ -26,6 +27,7 @@ from ..verify import competition
 ROOT = Path(__file__).resolve().parents[2]
 STATIC = Path(__file__).parent / "static"
 JOBS = ROOT / "out" / "jobs"
+RATINGS = ROOT / "user_ratings"     # the owner's opinions: on this computer only, never in the repository
 JOB_ID = re.compile(r"^\d{8}-\d{6}-\d{3}$")
 KEY = re.compile(r"^[0-9a-f]{16}$")
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -149,6 +151,8 @@ class Handler(BaseHTTPRequestHandler):
                     request = json.loads((directory / "request.json").read_text(encoding="utf-8"))
                     jobs.append({"id": directory.name, "name": request.get("name", "")})
             return self._json(jobs)
+        if parts == ["api", "ratings"]:
+            return self._json({"preferences": ratings.preferences(RATINGS), "records": ratings.load(RATINGS)})
         if parts == ["api", "improve"]:
             return self._json(improve_state())
         if parts == ["api", "improve", "export"]:
@@ -189,6 +193,17 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["api", "improve"]:
             return self._improve(body)
 
+        if parts == ["api", "ratings"]:
+            job = self._job_dir(["api", "jobs", str(body.get("job", ""))])
+            if job is None:
+                return self._json({"error": "ジョブがありません"}, HTTPStatus.NOT_FOUND)
+            try:
+                record = ratings.save(RATINGS, job_state(job), str(body.get("key", "")), dict(body.get("scores", {})),
+                                      str(body.get("comment", "")), str(body.get("image", "")), code_stamp())
+            except (ValueError, TypeError, OSError) as error:
+                return self._json({"error": str(error)}, HTTPStatus.BAD_REQUEST)
+            return self._json({"saved": record["at"], "preferences": ratings.preferences(RATINGS)})
+
         if parts == ["api", "jobs"]:
             request = body.get("request")
             limit = body.get("time_limit", 900)
@@ -197,6 +212,11 @@ class Handler(BaseHTTPRequestHandler):
             problem = _invalid(request)
             if problem:
                 return self._json({"error": problem}, HTTPStatus.BAD_REQUEST)
+            if request.get("kind") == "base":          # recorded in the job, so the order can be reproduced
+                request = {k: v for k, v in request.items() if k != "preferences"}
+                liked = ratings.preferences(RATINGS) if body.get("use_ratings", True) else {}
+                if liked:
+                    request["preferences"] = liked
             job_id = time.strftime("%Y%m%d-%H%M%S-") + f"{time.time_ns() // 1_000_000 % 1000:03d}"
             if request.get("kind") == "base" and body.get("use_adopted", True):
                 adopted = improve.adopted_rules()          # recorded in the job, so it can be reproduced

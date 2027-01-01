@@ -247,12 +247,58 @@ def _motor_shape(p: Params, motor: str, face_x: float, side: float, axis_z: floa
     return kernel.fuse([body, boss, shaft])
 
 
+def drive(design: Design, add_instance, roles: dict, face_x: float, wall_outer: float, track: float,
+          axis_z: float) -> None:
+    """The two gear motors with their wheels, which every frame carries the same way."""
+    p, r = design.params, design.params.rules
+    motor, tire = roles["motor"][0], roles["tire"][0]
+    wheel_d, wheel_w = p.get(tire, "outer_diameter"), p.get(tire, "width")
+    rim_d = p.get(tire, "inner_diameter")
+    shaft_d, flat_t = p.get(motor, "shaft_diameter"), p.get(motor, "dflat_thickness")
+    tire_inner = track / 2 - wheel_w / 2
+    bought = "hex_flats" in p.component(tire).params
+    if bought:
+        hex_flats, hex_depth = p.get(tire, "hex_flats"), p.get(tire, "hex_depth")
+        seat_depth, hub_t = p.get(tire, "hex_seat_depth"), p.get(tire, "hub_thickness")
+    shaft_l = p.get(motor, "shaft_length")
+    for name, side in SIDES:
+        add_instance(f"motor:{name}", motor, "motor", _motor_shape(p, motor, face_x, side, axis_z),
+                     {"face": [side * face_x, 0.0, axis_z], "direction": [side, 0.0, 0.0]},
+                     stage=1.0 if side < 0 else 1.1,
+                     removal=((-side * (shaft_l + 0.5), 0, 0), (-side * (shaft_l + 0.5), 0, 60.0)))
+        x0, x1 = sorted((side * tire_inner, side * (tire_inner + wheel_w)))
+        ring = kernel.cut(kernel.cylinder((x0, 0, axis_z), (1, 0, 0), wheel_d / 2, x1 - x0),
+                          [kernel.cylinder((x0 - 1, 0, axis_z), (1, 0, 0), rim_d / 2, x1 - x0 + 2)])
+        add_instance(f"tire:{name}", tire, "tire", ring,
+                     {"centre": [side * track / 2, 0.0, axis_z], "side": side},
+                     stage=6, removal=(), fixing="tyre")
+        if bought:
+            solid, set_screw, axle = wheel.coupler(side, wall_outer, tire_inner, seat_depth, hex_depth,
+                                                   hex_flats, hub_t, axis_z, shaft_d, flat_t,
+                                                   face_x + shaft_l, r, f"wheel_{name}")
+            design.instances[-1].shape = wheel.bought_wheel(side, tire_inner, wheel_w, wheel_d, rim_d,
+                                                            seat_depth, hex_depth, hex_flats, hub_t, axis_z)
+            design.instances[-1].removal = ((side * 40.0, 0, 0),)
+            add_instance(f"wheel_{name}", COUPLER_ID, "coupler", solid,
+                         {"side": side}, stage=5, removal=((side * 40.0, 0, 0),), fixing="set_screw")
+            design.fasteners += [axle, set_screw]
+        else:
+            solid, set_screw = wheel.wheel(side, tire_inner, wheel_w, rim_d, axis_z, shaft_d, flat_t,
+                                           face_x + shaft_l, r, f"wheel_{name}")
+            design.printed[f"wheel_{name}"] = solid
+            design.part_info[f"wheel_{name}"] = {"stage": 5, "removal": ((side * 40.0, 0, 0),)}
+            design.fasteners.append(set_screw)
+
+
 def generate(request: dict, library: dict[str, Component], layout: dict, plan_only: bool = False):
     """Build one candidate for a layout. Raises DesignError when impossible.
 
     ``plan_only`` stops after the arithmetic placement and returns lower bounds
     for the outline and the number of plate pieces, without building solids.
     """
+    if layout.get("frame"):
+        from . import stack                     # builds on this module
+        return stack.generate(request, library, layout, plan_only)
     p = make_params(request, library)
     roles = selection(request, p)
     r = p.rules
@@ -1016,34 +1062,7 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
         design.instances.append(Instance(key, component_id, role, shape, pose,
                                          p.component(component_id).color, **extra))
 
-    shaft_l = p.get(motor, "shaft_length")
-    for name, side in SIDES:
-        add_instance(f"motor:{name}", motor, "motor", _motor_shape(p, motor, face_x, side, axis_z),
-                     {"face": [side * face_x, 0.0, axis_z], "direction": [side, 0.0, 0.0]},
-                     stage=1.0 if side < 0 else 1.1,
-                     removal=((-side * (shaft_l + 0.5), 0, 0), (-side * (shaft_l + 0.5), 0, 60.0)))
-        x0, x1 = sorted((side * tire_inner, side * (tire_inner + wheel_w)))
-        ring = kernel.cut(kernel.cylinder((x0, 0, axis_z), (1, 0, 0), wheel_d / 2, x1 - x0),
-                          [kernel.cylinder((x0 - 1, 0, axis_z), (1, 0, 0), rim_d / 2, x1 - x0 + 2)])
-        add_instance(f"tire:{name}", tire, "tire", ring,
-                     {"centre": [side * track / 2, 0.0, axis_z], "side": side},
-                     stage=6, removal=(), fixing="tyre")
-        if bought:
-            solid, set_screw, axle = wheel.coupler(side, wall_outer, tire_inner, seat_depth, hex_depth,
-                                                   hex_flats, hub_t, axis_z, shaft_d, flat_t,
-                                                   face_x + shaft_l, r, f"wheel_{name}")
-            design.instances[-1].shape = wheel.bought_wheel(side, tire_inner, wheel_w, wheel_d, rim_d,
-                                                            seat_depth, hex_depth, hex_flats, hub_t, axis_z)
-            design.instances[-1].removal = ((side * 40.0, 0, 0),)
-            add_instance(f"wheel_{name}", COUPLER_ID, "coupler", solid,
-                         {"side": side}, stage=5, removal=((side * 40.0, 0, 0),), fixing="set_screw")
-            design.fasteners += [axle, set_screw]
-        else:
-            solid, set_screw = wheel.wheel(side, tire_inner, wheel_w, rim_d, axis_z, shaft_d, flat_t,
-                                           face_x + shaft_l, r, f"wheel_{name}")
-            design.printed[f"wheel_{name}"] = solid
-            design.part_info[f"wheel_{name}"] = {"stage": 5, "removal": ((side * 40.0, 0, 0),)}
-            design.fasteners.append(set_screw)
+    drive(design, add_instance, roles, face_x, wall_outer, track, axis_z)
     for item, x, y in placed:
         if item.role == "arm":
             continue
@@ -1253,8 +1272,25 @@ def _frange(start: float, stop: float, step: float):
         value += step
 
 
+ARCHITECTURES = ("plate", "stack", "auto")
+
+
 def layouts(request: dict | None = None) -> list[dict]:
-    """Every discrete arrangement the search will try, in a stable order."""
+    """Every discrete arrangement the search will try, in a stable order.
+
+    ``architecture``: "plate" (parts set out on a plate, the default when a request
+    does not say), "stack" (battery low in the middle under the controller, motor
+    and side walls as one frame) or "auto" (both, ranked together).
+    """
+    architecture = (request or {}).get("architecture", "plate")
+    if architecture not in ARCHITECTURES:
+        raise DesignError("architecture must be 'plate', 'stack' or 'auto'", "missing_input", ["architecture"])
+    stacked = []
+    if architecture == "stack" or (architecture == "auto" and not (request or {}).get("arm")):
+        from . import stack
+        stacked = stack.layouts()
+    if architecture == "stack":
+        return stacked
     result = []
     for controller in ("rear", "deck", "front"):
         levels = ("front", "rear", "deck") if controller == "deck" else ("front", "rear")
@@ -1268,4 +1304,4 @@ def layouts(request: dict | None = None) -> list[dict]:
         result = [{**layout, "arm_mount": mount} for layout in result for mount in ("raised", "level")]
         # with an arm ahead, length matters: also try the sensors next to the motors
         result += [{**layout, "sensors": "inner"} for layout in result if layout["boards"] != "rear"]
-    return result
+    return stacked + result

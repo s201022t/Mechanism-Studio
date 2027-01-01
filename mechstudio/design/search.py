@@ -37,14 +37,28 @@ def metrics(design: base.Design) -> dict:
     }
 
 
-def score(result: dict, priority: str = "size") -> tuple:
+PREFERENCE_MM = 3.0     # length that one point of the owner's mean rating above or below 3 is worth
+
+
+def family(layout: dict) -> str:
+    """Which way of building a layout belongs to; candidates are compared and rated by it."""
+    return f"stack-{layout['frame']}" if layout.get("frame") else "plate"
+
+
+def liking(layout: dict, preferences: dict | None) -> float:
+    """Millimetres by which ratings move a family up the order; nothing for an unrated one."""
+    rated = (preferences or {}).get(family(layout))
+    return 0.0 if rated is None else PREFERENCE_MM * (float(rated) - 3.0)
+
+
+def score(result: dict, priority: str = "size", preferences: dict | None = None) -> tuple:
     """Lower is better. Failures always outrank size and weight preferences.
 
     ``size`` favours a shorter robot, ``parts`` favours fewer printed parts. Between
     otherwise equal designs, better supported wires come before a little less plastic.
     """
     report, m = result["report"], result["metrics"]
-    first, second = m["size_mm"][1], m["part_count"]
+    first, second = m["size_mm"][1] - liking(result.get("layout", {}), preferences), m["part_count"]
     if priority == "parts":
         first, second = second, first
     return (report["geometric_fail_count"], first, second, m.get("unsupported_mm", 0.0),
@@ -71,16 +85,17 @@ def plan(request: dict, library: dict, layout: dict) -> dict:
                 "kind": "geometry", "message": str(error), "missing": []}
 
 
-def cannot_beat(bound: dict, best: dict, constant: int, priority: str = "size") -> bool:
+def cannot_beat(bound: dict, best: dict, constant: int, priority: str = "size", favour: float = 0.0) -> bool:
     """True when a layout with these lower bounds can never rank above ``best``.
 
     Only used when ``best`` has no geometric failure: ranking is then decided by
     length and part count, and both bounds are never above the real values.
-    ``constant`` is the number of printed parts that every layout shares.
+    ``constant`` is the number of printed parts that every layout shares; ``favour`` is
+    how many millimetres ratings take off this layout more than off ``best``.
     """
     parts, length = constant + bound["extra_parts"], round(bound["length"], 1)
     found = (best["metrics"]["size_mm"][1], best["metrics"]["part_count"])
-    bounds = (length - 0.05, parts)
+    bounds = (length - 0.05 - favour, parts)
     if priority == "parts":
         found, bounds = found[::-1], bounds[::-1]
     return bounds > found
@@ -116,10 +131,15 @@ def remove_previous_export(out) -> None:
             (out / name).unlink(missing_ok=True)
 
 
-def oriented(printed: dict) -> tuple[dict, dict]:
-    """The parts turned for printing. The base plates are designed to print as they stand."""
+def oriented(printed: dict, flipped: tuple = ()) -> tuple[dict, dict]:
+    """The parts turned for printing. The base plates are designed to print as they stand,
+    except the ``flipped`` ones, which are designed to lie on their top face."""
     shapes, turns = {}, {}
     for name, shape in printed.items():
+        if name in flipped:
+            shapes[name] = kernel.rotate(shape, (0, 0, 0), (1, 0, 0), 180)
+            turns[name] = {"print_turn": {"axis": [1, 0, 0], "degrees": 180}, "overhang_mm2": None}
+            continue
         if name.startswith("base_"):
             shapes[name] = shape
             continue
@@ -135,7 +155,7 @@ def export(design: base.Design, result: dict, directory) -> list[str]:
     out.mkdir(parents=True, exist_ok=True)
     remove_previous_export(out)
     written = []
-    printed, turns = oriented(design.printed)
+    printed, turns = oriented(design.printed, tuple(getattr(design, "facts", {}).get("print_flipped", ())))
     for name, shape in design.printed.items():
         kernel.write_step(shape, out / f"{name}.step")        # STEP stays where the part is assembled
         kernel.write_stl(printed[name], out / f"{name}.stl")  # STL and 3MF as they go on the bed

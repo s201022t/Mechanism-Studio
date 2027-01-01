@@ -56,3 +56,4 @@ button.link{border:0;background:none;padding:0;text-align:left;overflow-wrap:any
 #compare-table table{width:100%;border-collapse:collapse;font-size:11px}
 #compare-table td,#compare-table th{border-bottom:1px solid var(--line);padding:2px;text-align:right}
 #compare-table tr{cursor:pointer}#compare-table tr.selected{background:#dbeafe}
+#rating-body textarea{width:100%;box-sizing:border-box}

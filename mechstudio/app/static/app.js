@@ -133,6 +133,16 @@ function showMesh(data) {
 
 tools = initTools({ THREE, renderer, scene, camera, controls, model, canvas, render });
 
+// ---- ways of building and the owner's opinion of them ----------------------
+const FAMILY = { plate: '板に配置(従来)', 'stack-box': '中央積層・箱型', 'stack-beam': '中央積層・横梁' };
+const REASON = {
+  plate: '部品を板と上段に並べる',
+  'stack-box': '電池を左右モータの間に縦置き、側壁とタイヤカバーが一体、上面は1枚',
+  'stack-beam': '電池を左右モータの間に縦置き、側壁とタイヤカバーが一体、上面は前後の横梁',
+};
+const familyOf = (r) => (r.layout.frame ? `stack-${r.layout.frame}` : 'plate');
+let useRatings = true;
+
 // ---- project form ---------------------------------------------------------
 let library = {};
 let request = null;
@@ -199,6 +209,16 @@ function renderForm() {
     const plug = el('input', { type: 'checkbox', checked: request.breadboard_mount !== false });
     plug.onchange = () => { if (plug.checked) delete request.breadboard_mount; else request.breadboard_mount = false; };
     rows.push(el('label', { className: 'row' }, el('span', { textContent: '小基板をブレッドボードに載せる' }), plug));
+    request.architecture ??= 'auto';
+    const frameKind = el('select', {}, ...[['auto', '自動(両方を比べる)'], ['stack', '中央積層の立体骨格'], ['plate', '板に配置(従来)']]
+      .map(([v, t]) => el('option', { value: v, textContent: t })));
+    frameKind.value = request.architecture;
+    frameKind.onchange = () => { request.architecture = frameKind.value; };
+    rows.push(el('label', { className: 'row', title: '中央積層はキャスター2個のベース単体に対応します。アーム付きは板の配置で生成します' },
+      el('span', { textContent: '骨格方式' }), frameKind));
+    const liked = el('input', { type: 'checkbox', checked: useRatings });
+    liked.onchange = () => { useRatings = liked.checked; };
+    rows.push(el('label', { className: 'row', title: '検査に合格した候補の順番だけが変わります' }, el('span', { textContent: '自分の評価を順位に反映' }), liked));
     const priority = el('select', {}, ...[['size', '小型(短さ)優先'], ['parts', '部品数の少なさ優先']].map(([v, t]) => el('option', { value: v, textContent: t })));
     priority.value = request.priority ?? 'size';
     priority.onchange = () => { request.priority = priority.value; };
@@ -284,6 +304,35 @@ function renderOverrides(missing = []) {
   if (missing.length) $('overrides').parentElement.open = true;
 }
 
+// ---- rating -----------------------------------------------------------------
+const CRITERIA = [['placement', '配置'], ['size', '小ささ'], ['frame', '骨格'], ['assembly', '組立・整備'], ['expansion', '拡張'], ['appeal', '使いたさ']];
+function renderRating() {
+  const result = state?.results.find((r) => r.key === selected);
+  $('rating').hidden = !result || state.request?.kind !== 'base';
+  if ($('rating').hidden) return;
+  const scores = {};
+  const rows = CRITERIA.map(([key, label]) => {
+    const pick = el('select', { name: key }, el('option', { value: '', textContent: '未評価' }),
+      ...[1, 2, 3, 4, 5].map((n) => el('option', { value: n, textContent: n })));
+    pick.onchange = () => { if (pick.value) scores[key] = Number(pick.value); else delete scores[key]; };
+    return el('label', { className: 'row' }, el('span', { textContent: label }), pick);
+  });
+  const comment = el('textarea', { rows: 3, placeholder: '良い点・直してほしい点' });
+  const note = el('p', { className: 'note', role: 'status' });
+  const save = el('button', { textContent: '評価を保存' });
+  save.onclick = async () => {
+    try {
+      renderer.render(scene, camera);                 // the picture must be taken in the same turn
+      const image = canvas.toDataURL('image/png');
+      await api('/api/ratings', { job: jobId, key: result.key, scores, comment: comment.value, image });
+      note.textContent = '保存しました。次の「開始」から順位に反映します。';
+    } catch (error) { note.textContent = error.message; }
+  };
+  const out = el('a', { textContent: '保存した評価を開く(JSON)', href: '/api/ratings', target: '_blank' });
+  $('rating-body').replaceChildren(el('p', { className: 'note', textContent: `${FAMILY[familyOf(result)]} / 1=悪い 5=良い` }),
+    ...rows, comment, save, note, out);
+}
+
 // ---- jobs -----------------------------------------------------------------
 let jobId = null;
 let state = null;
@@ -300,7 +349,8 @@ function badge(text, kind) {
 }
 
 const rank = (r) => {
-  const size = [r.metrics.size_mm[1], r.metrics.part_count];
+  const rated = state.request?.preferences?.[familyOf(r)];
+  const size = [r.metrics.size_mm[1] - (rated === undefined ? 0 : 3 * (rated - 3)), r.metrics.part_count];
   return [r.report.geometric_fail_count, ...(state.request?.priority === 'parts' ? size.reverse() : size), r.metrics.unsupported_mm ?? 0, r.metrics.printed_volume_cm3];
 };
 
@@ -308,7 +358,7 @@ const rank = (r) => {
 const PLACE = { front: '前', rear: '後', deck: '上段' };
 function renderComparison(shown) {
   const columns = [
-    ['案', (r, i) => i + 1], ['長さ', (r) => r.metrics.size_mm[1]], ['高さ', (r) => r.metrics.size_mm[2]],
+    ['案', (r, i) => i + 1], ['骨格', (r) => FAMILY[familyOf(r)]], ['長さ', (r) => r.metrics.size_mm[1]], ['高さ', (r) => r.metrics.size_mm[2]],
     ['点数', (r) => r.metrics.part_count], ['cm³', (r) => r.metrics.printed_volume_cm3],
     ['配線', (r) => (r.metrics.cable_length_mm ? Math.round(r.metrics.cable_length_mm) : '-')],
     ['浮き', (r) => (r.metrics.unsupported_mm === undefined ? '-' : Math.round(r.metrics.unsupported_mm))],
@@ -328,6 +378,9 @@ function renderCandidates() {
   const usable = state.results.filter((r) => r.status === 'ok' && !r.duplicate_of && !r.report.geometric_fail_count)
     .sort((a, b) => rank(a).reduce((d, v, i) => d || v - rank(b)[i], 0));
   const excluded = state.results.filter((r) => r.status === 'rejected' || (r.status === 'ok' && r.report.geometric_fail_count)).length;
+  // the best of each way of building first, so that the first cards are alternatives, not near copies
+  const first = usable.filter((r, i) => usable.findIndex((o) => familyOf(o) === familyOf(r)) === i);
+  usable.splice(0, usable.length, ...first, ...usable.filter((r) => !first.includes(r)));
   const signature = usable.map((r) => r.key).join() + selected + excluded;
   if (signature === listSignature) return;
   listSignature = signature;
@@ -336,6 +389,7 @@ function renderCandidates() {
     const fails = r.report.geometric_fail_count;
     const button = el('button', { className: `candidate${r.key === selected ? ' selected' : ''}` },
       `案${i + 1}: ${r.metrics.size_mm.join(' × ')} mm`,
+      el('small', { textContent: `${FAMILY[familyOf(r)]} — ${REASON[familyOf(r)]}` }),
       el('small', { textContent: `${fails ? `不合格 ${fails}件` : '形状検査の不合格なし'} / 未確定 ${r.report.summary.UNKNOWN}件 / 印刷 ${r.metrics.part_count}点 ${r.metrics.printed_volume_cm3} cm³` }));
     button.onclick = () => { picked = true; select(r.key); };
     return button;
@@ -374,6 +428,7 @@ async function select(key) {
   renderCandidates();
   renderProblems();
   $('export').disabled = false;
+  renderRating();
   const cacheKey = `${jobId}/${key}`;
   try {
     if (!meshCache.has(cacheKey)) {
@@ -424,6 +479,7 @@ function openJob(id) {
   $('export').disabled = true;
   $('candidates').replaceChildren();
   $('compare').hidden = true;
+  $('rating').hidden = true;
   $('problems').replaceChildren();
   badge('探索中', '');
   poll();
@@ -437,7 +493,7 @@ async function refreshHistory() {
 $('start').onclick = async () => {
   try {
     $('start').disabled = true;
-    const { id } = await api('/api/jobs', { request, time_limit: Number($('limit').value) * 60 });
+    const { id } = await api('/api/jobs', { request, time_limit: Number($('limit').value) * 60, use_ratings: useRatings });
     await refreshHistory();
     openJob(id);
   } catch (error) { $('status').textContent = error.message; $('start').disabled = false; }

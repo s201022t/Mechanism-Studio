@@ -74,7 +74,8 @@ def place(design) -> None:
     paths = {i.key: i.removal for i in design.instances}
     paths.update({n: info.get("removal", ()) for n, info in design.part_info.items()})
     # the surfaces a post can stand on: (way it faces, height, plates that have it)
-    surfaces = [(1, top, plates)]
+    # a floor that prints on its top face can have posts underneath only
+    surfaces = [] if design.facts.get("flat_top_floor") else [(1, top, plates)]
     deck = design.printed.get("controller_deck")
     if deck is not None:
         surfaces.append((1, getattr(design, "facts_deck")[1], {"controller_deck": deck}))
@@ -155,6 +156,8 @@ def place(design) -> None:
 
     def fits(post, owner):
         lo, hi = kernel.bbox(post)
+        if hi[2] > design.facts.get("clip_ceiling", math.inf) + 1e-6:       # the posts set no new height
+            return False
         if not printable(owner, post):
             return False
         if lo[2] < design.params.rules["min_ground_clearance"]:

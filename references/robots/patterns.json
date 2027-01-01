@@ -1,0 +1,12 @@
+{
+ "note": "参考資料の外観から読んだ構造の要素。寸法は含めない。applied は生成エンジンでの扱い。",
+ "patterns": [
+  {"id": "central_controller", "seen_in": ["IMG_5160.mp4"], "observed": "制御器を中央の上に置く", "inferred": "重心を車軸の近くに集める", "applied": "stack: 電池の上にMOTION"},
+  {"id": "outboard_wheels_side_motors", "seen_in": ["IMG_5160.mp4", "IMG_6099.mp4"], "observed": "車輪は外側、モータは左右", "inferred": "トレッドを広く取る", "applied": "両方式"},
+  {"id": "side_walls_and_crossbeams", "seen_in": ["ChatGPT 画像 2027年1月1日 20_04_19.jpg"], "observed": "車輪まわりの立体側壁と横梁", "inferred": "板より曲げに強い箱にする", "applied": "stack-box / stack-beam"},
+  {"id": "low_rear_battery", "seen_in": ["IMG_6099.mp4"], "observed": "電池を低い位置に置く", "inferred": "重心を下げる", "applied": "stack: 床の溝に縦置き"},
+  {"id": "front_comb_tray", "seen_in": ["IMG_5659.mp4"], "observed": "前面の櫛/受け皿で物を集める", "inferred": "掴まずに運べる", "applied": "未対応"},
+  {"id": "lattice_tower_arm", "seen_in": ["IMG_6099.mp4", "ChatGPT 画像 2027年1月1日 20_05_24.jpg"], "observed": "塔型の骨格にアームを付ける", "inferred": "高い位置へ届かせる", "applied": "未対応"},
+  {"id": "linkage_pairs", "seen_in": ["ChatGPT 画像 2027年1月1日 20_04_19.jpg", "ChatGPT 画像 2027年1月1日 20_05_24.jpg"], "observed": "左右対のリンク", "inferred": "平行に持ち上げる", "applied": "既存の昇降アームのみ"}
+ ]
+}

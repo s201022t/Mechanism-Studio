@@ -271,6 +271,7 @@ def _attempt(grid, start, end, diameter, radius, cache, routed_cells, floor_z, w
     return line[:3] + [(x, y, max(z, lowest)) for x, y, z in line[3:-3]] + line[-3:]
 
 
+TIGHT = MARGIN + 0.8       # planning clearance given up on a second try, so that only cells on a surface block
 WIDER = 8 * STEP           # extra room around the robot when a wire finds no way inside the usual box
 
 
@@ -330,6 +331,13 @@ def _route(design, wider: float) -> None:
                 line = _attempt(grid, start, end, diameter, radius, cache, routed_cells, floor_z, wire, extra) or line
             if line:
                 break
+        if not line and design.facts.get("architecture") == "stack":
+            # the grid is coarser than the gap: plan once more to the bare bundle. The verifier sweeps
+            # the exact wire, so a route that touches anything is still refused there.
+            wire["problem"] = ""
+            line = _attempt(grid, start, end, diameter, radius, cache, routed_cells, floor_z, wire, -TIGHT)
+            if line:
+                wire["problem"] = ""
         if not line:
             continue
         used.add(end.key)

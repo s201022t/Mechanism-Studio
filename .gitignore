@@ -38,3 +38,4 @@ tmp/
 .pytest_tmp/
 out/
 user_components/
+user_ratings/
