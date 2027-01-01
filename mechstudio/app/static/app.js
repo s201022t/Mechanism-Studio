@@ -137,9 +137,11 @@ tools = initTools({ THREE, renderer, scene, camera, controls, model, canvas, ren
 const FAMILY = { plate: '板に配置(従来)', 'stack-box': '中央積層・箱型', 'stack-beam': '中央積層・横梁' };
 const REASON = {
   plate: '部品を板と上段に並べる',
-  'stack-box': '電池を左右モータの間に縦置き、側壁とタイヤカバーが一体、上面は1枚',
-  'stack-beam': '電池を左右モータの間に縦置き、側壁とタイヤカバーが一体、上面は前後の横梁',
+  'stack-box': '側壁とタイヤカバーが一体、上面は1枚',
+  'stack-beam': '側壁とタイヤカバーが一体、上面は前後の横梁',
 };
+const PACK = { behind: '電池はモータの後ろに横置き', rear: '電池は左右モータの間(後ろ寄り)', front: '電池は左右モータの間(前寄り)' };
+const reasonOf = (r) => (r.layout.frame ? `${PACK[r.layout.battery]}、${REASON[familyOf(r)]}` : REASON.plate);
 const familyOf = (r) => (r.layout.frame ? `stack-${r.layout.frame}` : 'plate');
 let useRatings = true;
 
@@ -394,7 +396,7 @@ function renderCandidates() {
     const fails = r.report.geometric_fail_count;
     const button = el('button', { className: `candidate${r.key === selected ? ' selected' : ''}` },
       `案${i + 1}: ${r.metrics.size_mm.join(' × ')} mm`,
-      el('small', { textContent: `${FAMILY[familyOf(r)]} — ${REASON[familyOf(r)]}` }),
+      el('small', { textContent: `${FAMILY[familyOf(r)]} — ${reasonOf(r)}` }),
       ...(r.metrics.stability ? [el('small', { textContent: `転倒余裕(最悪) ${r.metrics.stability.margin_mm} mm / 質量 ${r.metrics.stability.mass_g.join('〜')} g(概算)` })] : []),
       el('small', { textContent: `${fails ? `不合格 ${fails}件` : '形状検査の不合格なし'} / 未確定 ${r.report.summary.UNKNOWN}件 / 印刷 ${r.metrics.part_count}点 ${r.metrics.printed_volume_cm3} cm³` }));
     button.onclick = () => { picked = true; select(r.key); };
