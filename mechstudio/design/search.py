@@ -45,10 +45,24 @@ def family(layout: dict) -> str:
     return f"stack-{layout['frame']}" if layout.get("frame") else "plate"
 
 
+def features(layout: dict) -> list[str]:
+    """The placement decisions of a frame layout that a rating can also be about."""
+    if not layout.get("frame"):
+        return []
+    return [f"seat={layout.get('controller', 'top')}", f"pack={layout.get('battery')}"]
+
+
 def liking(layout: dict, preferences: dict | None) -> float:
-    """Millimetres by which ratings move a family up the order; nothing for an unrated one."""
-    rated = (preferences or {}).get(family(layout))
-    return 0.0 if rated is None else PREFERENCE_MM * (float(rated) - 3.0)
+    """Millimetres by which ratings move a layout up the order; nothing for what was never rated.
+
+    The family counts in full. Where the board and the pack sit counts half, so that a rating
+    of one candidate also speaks for other frames that place them the same way.
+    """
+    preferences = preferences or {}
+    rated = preferences.get(family(layout))
+    found = 0.0 if rated is None else PREFERENCE_MM * (float(rated) - 3.0)
+    placed = [float(preferences[k]) - 3.0 for k in features(layout) if k in preferences]
+    return found + (PREFERENCE_MM / 2 * sum(placed) / len(placed) if placed else 0.0)
 
 
 STEADY_MM = 10.0        # a worst-case margin below this counts against a design, millimetre for millimetre

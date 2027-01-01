@@ -353,13 +353,21 @@ function badge(text, kind) {
   $('approval').className = `badge ${kind}`;
 }
 
+// as search.liking: the family counts in full, the board and pack positions half
+const liking = (r) => {
+  const liked = state.request?.preferences ?? {};
+  const rated = liked[familyOf(r)];
+  const placed = (r.layout.frame ? [`seat=${r.layout.controller ?? 'top'}`, `pack=${r.layout.battery}`] : [])
+    .filter((key) => liked[key] !== undefined).map((key) => liked[key] - 3);
+  return (rated === undefined ? 0 : 3 * (rated - 3))
+    + (placed.length ? 1.5 * placed.reduce((a, b) => a + b, 0) / placed.length : 0);
+};
 const rank = (r) => {
-  const rated = state.request?.preferences?.[familyOf(r)];
   const margin = r.metrics.stability?.margin_mm;
   const slack = Math.min(3, ...Object.values(r.metrics.stability?.tip_limit_ms2 ?? {}));
   const shaky = margin === undefined ? 0 : Math.min(90, Math.max(0, 10 - margin) + (margin < 0 ? 30 : 0) + 5 * (3 - slack));
   const tall = 0.3 * Math.max(0, r.metrics.size_mm[2] - 70);
-  const size = [r.metrics.size_mm[1] - (rated === undefined ? 0 : 3 * (rated - 3)) + shaky + tall, r.metrics.part_count];
+  const size = [r.metrics.size_mm[1] - liking(r) + shaky + tall, r.metrics.part_count];
   return [r.report.geometric_fail_count, ...(state.request?.priority === 'parts' ? size.reverse() : size), r.metrics.unsupported_mm ?? 0, r.metrics.printed_volume_cm3];
 };
 

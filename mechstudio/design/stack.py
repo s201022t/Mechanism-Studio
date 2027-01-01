@@ -355,16 +355,25 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
     if unit:
         cx, cy_ = (unit.plate[0] + unit.plate[2]) / 2, (unit.plate[1] + unit.plate[3]) / 2
         half = (unit.plate[3] - unit.plate[1]) / 2
-        unit = unit.reaching(request, library, 0.0, 0.0, deck_bottom + DECK_T + ARM_RISE,
-                             r["min_ground_clearance"], plate_top, check=not plan_only)   # it may hang below the deck
         # the arm stands as far back as whatever hangs from it allows: the deck is above everything else
         below = max([front_reach] + ([sensor_front + 1.2] if sensors else []))
-        hang = unit.hanging_back()
+        top = deck_bottom + DECK_T + ARM_RISE
+        if unit.kind == "pick":                   # hangs ahead of its plate, wherever that is
+            unit = unit.reaching(request, library, 0.0, 0.0, top, r["min_ground_clearance"], plate_top,
+                                 check=not plan_only)
+            hang = unit.hanging_back()
+        else:                                     # its reach depends on how far it has to get past
+            hang, arm_y = None, below - half
+            unit = unit.reaching(request, library, arm_y, below, top, r["min_ground_clearance"], plate_top,
+                                 check=not plan_only)
+            half = (unit.plate[3] - unit.plate[1]) / 2
+        cx, cy_ = (unit.plate[0] + unit.plate[2]) / 2, (unit.plate[1] + unit.plate[3]) / 2
         arm_y = max(0.0, below + 2.0 - hang) if hang is not None else below - half
         if shelf_side == 1 and shelf:                  # behind nothing: ahead of the small boards
             arm_y = max(arm_y, deck_y[1.0] + r["component_gap"] + half)
-        if hang is not None:        # the front casters move out under the arm, where its load is
-            forward = arm_y + hang - reach_c - 1.0
+        if hang is not None:        # pick only: its object stands far enough out to move the front casters
+                                    # under the arm; a gripper's object stands right ahead of the floor
+            forward = arm_y + hang - reach_c - 4.0    # the floor reaches a little past the pads
             caster_at = [(x, max(y, forward) if y > 0 else y) for x, y in caster_at]
         arm_at = (0.0, arm_y)
         arm_holes = [(hx - cx, arm_y + hy - cy_) for hx, hy in unit.holes]

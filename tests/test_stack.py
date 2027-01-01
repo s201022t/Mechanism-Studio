@@ -135,13 +135,22 @@ def test_ratings_reorder_but_never_excuse_a_failure():
     assert search.score(result(200), preferences=liked) > search.score(stack, preferences=liked)
 
 
+def test_a_rating_speaks_for_the_same_placement_in_another_frame():
+    liked = {"stack-box": 5.0, "seat=top": 5.0, "pack=behind": 5.0}
+    beam = {**BOX, "frame": "beam"}
+    assert search.liking(beam, liked) == pytest.approx(search.PREFERENCE_MM)     # half of a family's weight
+    assert search.liking(BOX, liked) > search.liking(beam, liked) > search.liking({**beam, "battery": "ahead",
+                                                                                    "controller": "rear"}, liked) == 0
+    assert search.liking({"controller": "deck", "battery": "deck"}, liked) == 0  # plates have no such positions
+
+
 def test_ratings_are_stored_with_the_candidate_and_unrated_items_left_out(tmp_path):
     job = {"request": {"name": "t"}, "results": [{"key": "a" * 16, "status": "ok", "layout": BOX, "metrics": {}}]}
     picture = "data:image/png;base64," + base64.b64encode(ratings.PNG + b"x").decode()
     saved = ratings.save(tmp_path, job, "a" * 16, {"placement": 4, "frame": 2}, "", picture, "v1")
     ratings.save(tmp_path, job, "a" * 16, {}, "コメントだけ")
     assert (tmp_path / saved["image"]).read_bytes().startswith(ratings.PNG)
-    assert ratings.preferences(tmp_path) == {"stack-box": 3.0}
+    assert ratings.preferences(tmp_path) == {"stack-box": 3.0, "seat=top": 3.0, "pack=behind": 3.0}
     assert [r["version"] for r in ratings.load(tmp_path)] == ["v1", ""]
     for bad in ({"placement": 0}, {"placement": 6}, {"speed": 3}, {"placement": True}):
         with pytest.raises(ValueError):

@@ -61,8 +61,9 @@ def save(directory: Path, job: dict, key: str, scores: dict, comment: str, image
 
 
 def preferences(directory: Path) -> dict[str, float]:
-    """Mean score of each family of frames that has been rated at all."""
+    """Mean score of each family of frames, and of each placement decision, that has been rated at all."""
     totals: dict[str, list[int]] = {}
     for record in load(directory):
-        totals.setdefault(record.get("family", ""), []).extend(record.get("scores", {}).values())
+        for key in (record.get("family", ""), *search.features(record.get("layout", {}))):
+            totals.setdefault(key, []).extend(record.get("scores", {}).values())
     return {family: round(sum(v) / len(v), 2) for family, v in totals.items() if family and v}
