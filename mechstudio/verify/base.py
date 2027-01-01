@@ -381,8 +381,8 @@ def verify(design: Design) -> Report:
                    required=[w, h], inputs=p.evidence(f"{mid}.connector_width", f"{mid}.connector_height"))
     wiring.check_routes(design, report, everything)
     if design.facts.get("port_overrides"):
-        report.add("motor_plug_direction", "モータの端子が根元で上へ出せる", Status.UNKNOWN,
-                   "隔壁があるため、軸方向に伸びる端子は入りません。端子の位置と向きを実物で確認してください")
+        report.add("motor_plug_direction", "モータの端子を軸方向でなく横へ出せる", Status.UNKNOWN,
+                   "隔壁があるため、軸方向に伸びる端子は入りません。端子の位置と向きを実物で確認してください(前向きに出る想定です)")
 
     # ground, contact, support
     lows = {n: kernel.bbox(s)[0][2] for n, s in printed.items()     # the wheels touch the ground by design

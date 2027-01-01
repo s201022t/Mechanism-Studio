@@ -1,3 +1,5 @@
+import { drawing } from './dimensions.js';
+import { PARAM_LABELS } from './labels.js';
 // Part library editor: add, edit, duplicate, delete and STEP import.
 const CATEGORY = { controller: '制御基板', motor: 'モータ', wheel: 'タイヤ', servo: 'サーボ', sensor: 'センサ基板', adc: 'ADC基板', battery: '電池', caster: 'キャスター', breadboard: 'ブレッドボード', mechanical: '機構部品', printer: '造形機' };
 const CONFIDENCE = { measured: '実測した', datasheet: '公式資料', prototype_verified: '試作で確認', drawing_reading: '図面・CAD読取り', listing: '販売ページ', user_reported: '利用者申告', derived: '導出値', identity_candidate: '同一品候補', planning: '仮値', assumed: '仮定', design_rule: '設計規則', unknown: '不明' };
@@ -71,7 +73,7 @@ export function initLibrary({ api, el, onChange, addToDesign }) {
       source.oninput = () => { p.source = source.value; };
       const remove = el('button', { textContent: '×', title: `${name} を削除` });
       remove.onclick = () => { delete draft.params[name]; edit(draft, origin); };
-      return el('div', { className: 'param' }, el('span', { textContent: name, title: p.note ?? '' }), value, el('span', { textContent: p.unit }), confidence, source, remove);
+      return el('div', { className: 'param' }, el('span', { textContent: PARAM_LABELS[name] ?? name, title: `${name} ${p.note ?? ''}`, title_name: name }), value, el('span', { textContent: p.unit }), confidence, source, remove);
     });
     const extra = el('input', { type: 'text', placeholder: '寸法名を追加 (例: connector_depth)' });
     const addParam = el('button', { textContent: '追加' });
@@ -81,6 +83,13 @@ export function initLibrary({ api, el, onChange, addToDesign }) {
       draft.params[name] = { value: null, unit: 'mm', confidence: 'unknown', source: '' };
       edit(draft, origin);
     };
+    let figure = drawing(el, draft.category, draft.params);
+    const redraw = (name) => { const next = drawing(el, draft.category, draft.params); figure.replaceWith(next); figure = next; figure.highlight(name); };
+    rows.forEach((row) => {
+      const name = row.querySelector('span').title_name;
+      row.addEventListener('focusin', () => figure.highlight(name));
+      row.addEventListener('change', () => redraw(name));
+    });
     const ports = el('textarea', { rows: 5, value: JSON.stringify(draft.ports ?? [], null, 1), spellcheck: false });
 
     const save = el('button', { textContent: '保存', className: 'primary' });
@@ -114,6 +123,7 @@ export function initLibrary({ api, el, onChange, addToDesign }) {
     $('lib-form').replaceChildren(
       field('ID(英小文字・数字・-)', id), text('name', '名称'), field('種類', category),
       text('manufacturer', 'メーカー'), text('part_number', '型番'), text('revision', '版'),
+      el('h2', { textContent: '寸法図' }), figure,
       el('h2', { textContent: '寸法と根拠(PASSにできるのは 実測・公式資料・試作で確認 だけ)' }), ...rows,
       el('div', { className: 'row' }, extra, addParam),
       el('details', {}, el('summary', { textContent: '配線の出口(JSON)' }), ports),

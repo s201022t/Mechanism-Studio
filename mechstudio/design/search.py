@@ -52,12 +52,16 @@ def liking(layout: dict, preferences: dict | None) -> float:
 
 
 STEADY_MM = 10.0        # a worst-case margin below this counts against a design, millimetre for millimetre
+MAY_TIP_MM = 30.0       # added when some possible set of masses would leave it tipping
 
 
 def shakiness(metrics: dict) -> float:
     """Length-equivalent penalty for standing close to tipping: a preference, not a limit."""
     found = metrics.get("stability")
-    return 0.0 if not found else min(60.0, max(0.0, STEADY_MM - found["margin_mm"]))
+    if not found:
+        return 0.0
+    margin = found["margin_mm"]
+    return min(90.0, max(0.0, STEADY_MM - margin) + (MAY_TIP_MM if margin < 0 else 0.0))
 
 
 def score(result: dict, priority: str = "size", preferences: dict | None = None) -> tuple:
@@ -103,7 +107,8 @@ def cannot_beat(bound: dict, best: dict, constant: int, priority: str = "size", 
     how many millimetres ratings take off this layout more than off ``best``.
     """
     parts, length = constant + bound["extra_parts"], round(bound["length"], 1)
-    found = (best["metrics"]["size_mm"][1], best["metrics"]["part_count"])
+    # the best one's length as ranked; a bound carries no penalty, so it stays a bound
+    found = (best["metrics"]["size_mm"][1] + shakiness(best["metrics"]), best["metrics"]["part_count"])
     bounds = (length - 0.05 - favour, parts)
     if priority == "parts":
         found, bounds = found[::-1], bounds[::-1]

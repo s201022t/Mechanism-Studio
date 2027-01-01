@@ -19,7 +19,7 @@ T00-10: アーム搭載時に `sensors: inner`(ラインセンサを小基板の
 
 指示書のT00-6(骨格再設計): 中央積層の骨格 `design/stack.py` を追加(箱型・横梁)。`request.architecture` は plate / stack / auto。評価は `jobs/ratings.py`、保存先は `user_ratings/`(Gitに入れない)。比較は `reports/t00-6/`(`tools/compare_views.py`)。**次はアーム一体の骨格**(現状アーム付きは板の配置)。試した版は、コントローラの前にアームを置くと全長が25〜40 mm伸びたので、側枠にアーム台を渡すなど置き方から見直す。ほかに体積78→75 cm³、配線の固定部、所有者の評価の反映。
 
-T00-7(指示 `docs/T00-7_WRO_PRACTICAL_REDESIGN.md`)実施中: モータ56.5mm、中央積層は電池をモータ後ろへ横置き+隔壁(`design/stack.py`)、キャスター1〜6、質量の幅による重心・支持・転倒余裕(`design/stability.py`)。残り: 棄却ルール一覧、部品の寸法図、前後比較、アーム一体、側面積層(縦置き基板)。
+T00-7(指示 `docs/T00-7_WRO_PRACTICAL_REDESIGN.md`)実施中: モータ56.5mm、中央積層は電池をモータ後ろへ横置き+隔壁(`design/stack.py`)、キャスター1〜6、質量の幅による重心・支持・転倒余裕(`design/stability.py`)。棄却ルール一覧(`docs/REJECTION_RULES.md`)、寸法図(`app/static/dimensions.js`)、前後比較(`reports/t00-7/`)まで実施。残り: アーム一体の骨格、側面積層(縦置き基板)と電池の前方配置、横梁型の配線と隔壁の干渉、キャスター2個の中央積層の安定(後ろ中央が後方電池の道に当たる)、参考機の構造の追加反映、性能。探索の再実行は空の出力先で行う(同じ先だと前回の「省いた」結果を引き継ぐ)。
 
 ## コードの地図
 | 場所 | 内容 |

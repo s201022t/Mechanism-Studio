@@ -278,12 +278,14 @@ function renderOverrides(missing = []) {
       const key = `${id}.${name}`;
       const current = request.overrides[key];
       const number = typeof current === 'object' ? current.value : current;
-      const measured = el('input', { type: 'checkbox', checked: current?.confidence === 'measured', title: '実測した値' });
+      const measured = el('select', { title: 'どう得た値か' }, ...['仮値', 'ノギスで実測', '定規で実測', 'はかりで実測']
+        .map((t) => el('option', { value: t === '仮値' ? '' : t, textContent: t })));
+      measured.value = current?.confidence === 'measured' ? (current.tool ?? 'ノギスで実測') : '';
       const input = numberInput(number ?? value.value, () => {});
       const store = () => {
         if (input.value === '') delete request.overrides[key];
-        else request.overrides[key] = measured.checked
-          ? { value: Number(input.value), confidence: 'measured', source: 'UIで実測値として入力' }
+        else request.overrides[key] = measured.value
+          ? { value: Number(input.value), confidence: 'measured', tool: measured.value, source: `UIで入力: ${measured.value}` }
           : Number(input.value);
       };
       input.onchange = store;
@@ -300,7 +302,7 @@ function renderOverrides(missing = []) {
       rows.push(row);
     }
   }
-  $('overrides').replaceChildren(el('p', { textContent: '右のチェックは「実測した」の意味です。未チェックは仮の値(UNKNOWN扱い)。' }), ...rows);
+  $('overrides').replaceChildren(el('p', { textContent: '右の欄で測り方を選んだ値だけを実測として扱います。仮値のままは未確定です。測る位置は部品ライブラリの寸法図で確認できます。' }), ...rows);
   if (missing.length) $('overrides').parentElement.open = true;
 }
 
@@ -350,7 +352,8 @@ function badge(text, kind) {
 
 const rank = (r) => {
   const rated = state.request?.preferences?.[familyOf(r)];
-  const shaky = r.metrics.stability ? Math.min(60, Math.max(0, 10 - r.metrics.stability.margin_mm)) : 0;
+  const margin = r.metrics.stability?.margin_mm;
+  const shaky = margin === undefined ? 0 : Math.min(90, Math.max(0, 10 - margin) + (margin < 0 ? 30 : 0));
   const size = [r.metrics.size_mm[1] - (rated === undefined ? 0 : 3 * (rated - 3)) + shaky, r.metrics.part_count];
   return [r.report.geometric_fail_count, ...(state.request?.priority === 'parts' ? size.reverse() : size), r.metrics.unsupported_mm ?? 0, r.metrics.printed_volume_cm3];
 };

@@ -1,0 +1,79 @@
+{
+ "presets": {
+  "machine": "Bambu Lab A1 mini 0.4 nozzle",
+  "process": "0.20mm Standard @BBL A1M",
+  "filament": "Bambu PLA Basic @BBL A1M"
+ },
+ "folders": {
+  "out/t007/best": {
+   "parts": {
+    "base_plate": {
+     "sliced": true,
+     "exit_code": 0,
+     "error": "Success.",
+     "grams": 33.18,
+     "seconds": 5040,
+     "support": "true",
+     "outside": "false",
+     "warnings": [
+      "not_support_traditional_timelapse",
+      "not_support_traditional_timelapse"
+     ]
+    },
+    "controller_deck": {
+     "sliced": true,
+     "exit_code": 0,
+     "error": "Success.",
+     "grams": 19.41,
+     "seconds": 3386,
+     "support": "true",
+     "outside": "false",
+     "warnings": []
+    },
+    "frame_left": {
+     "sliced": true,
+     "exit_code": 0,
+     "error": "Success.",
+     "grams": 11.62,
+     "seconds": 2381,
+     "support": "true",
+     "outside": "false",
+     "warnings": [
+      "not_support_traditional_timelapse",
+      "not_support_traditional_timelapse"
+     ]
+    },
+    "frame_right": {
+     "sliced": true,
+     "exit_code": 0,
+     "error": "Success.",
+     "grams": 11.62,
+     "seconds": 2379,
+     "support": "true",
+     "outside": "false",
+     "warnings": [
+      "not_support_traditional_timelapse",
+      "not_support_traditional_timelapse"
+     ]
+    },
+    "motor_partition": {
+     "sliced": true,
+     "exit_code": 0,
+     "error": "Success.",
+     "grams": 0.81,
+     "seconds": 966,
+     "support": "true",
+     "outside": "false",
+     "warnings": [
+      "not_support_traditional_timelapse",
+      "not_support_traditional_timelapse"
+     ]
+    }
+   },
+   "sliced": 5,
+   "of": 5,
+   "grams": 76.6,
+   "seconds": 14152
+  }
+ }
+}

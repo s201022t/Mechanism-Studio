@@ -148,3 +148,16 @@ def test_ratings_are_stored_with_the_candidate_and_unrated_items_left_out(tmp_pa
         ratings.save(tmp_path, job, "b" * 16, {"placement": 3}, "")
     with pytest.raises(ValueError):
         ratings.save(tmp_path, job, "a" * 16, {}, "  ")
+
+
+def test_a_design_that_may_tip_ranks_behind_a_longer_steady_one():
+    def candidate(length, margin):
+        return {"report": {"geometric_fail_count": 0}, "layout": {},
+                "metrics": {"size_mm": [197, length, 70], "part_count": 5, "unsupported_mm": 0,
+                            "printed_volume_cm3": 75, "cable_length_mm": 800, "stability": {"margin_mm": margin}}}
+    assert search.score(candidate(147, 32)) < search.score(candidate(129, -5))
+    assert search.score(candidate(129, 12)) < search.score(candidate(147, 32))
+    # and a longer layout is still built when the shorter best one may tip
+    bound = {"length": 147.0, "extra_parts": 0}
+    assert not search.cannot_beat(bound, candidate(129, -5), 5)
+    assert search.cannot_beat(bound, candidate(129, 12), 5)

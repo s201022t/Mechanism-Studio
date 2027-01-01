@@ -42,7 +42,7 @@ def test_zero_count_leaves_the_part_out_of_shapes_and_parts_list(tmp_path):
 
 
 @pytest.mark.parametrize("counts", [{"dc-gearmotor-25mm-500rpm": 1}, {"lipo-3s-eletomo-2000": 0},
-                                    {"misumi-bchljj8": 0}, {"misumi-bchljj8": 3}])
+                                    {"misumi-bchljj8": 0}, {"misumi-bchljj8": 7}])
 def test_required_counts_are_rejected_before_the_search_in_japanese(counts):
     message = server._invalid(request(counts))
     assert message and any("぀" <= c <= "鿿" for c in message)
@@ -179,7 +179,10 @@ def test_unknown_object_shape_is_rejected():
 def test_posts_hold_wires_from_the_deck_or_a_tab_too(monkeypatch):
     booleans, original = [], kernel._boolean
     monkeypatch.setattr(kernel, "_boolean", lambda *args: booleans.append(1) or original(*args))
-    design = base.generate(request(), LIBRARY, {**COMPACT, "battery": "rear"})
+    # the motor length this post case was found with: with the 56.5 mm motor no wire here needs a post
+    asked = request()
+    asked.setdefault("overrides", {})["dc-gearmotor-25mm-500rpm.motor_length"] = 31
+    design = base.generate(asked, LIBRARY, {**COMPACT, "battery": "rear"})
     found = checks(design)
     # speed regression guard that does not depend on the load of the PC: 342 when written,
     # about 1000 when every post position was tried with a boolean against the whole plate

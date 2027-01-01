@@ -35,6 +35,8 @@ def dot(a, b):
 
 def triangles(data: dict, exploded: bool):
     for item in data["items"]:
+        if item["group"] == "stability":
+            continue
         colour = COLOURS["tire" if item["name"].startswith("tire") else item["group"]]
         shift = item.get("explode") if exploded else None
         shift = shift or (0, 0, 0)
