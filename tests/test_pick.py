@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from mechstudio.cad import kernel
-from mechstudio.design import arm, base, pick
+from mechstudio.design import arm, base, pick, search
 from mechstudio.design.params import DesignError
 from mechstudio.library.store import load_library
 from mechstudio.verify.base import verify
@@ -66,6 +66,10 @@ def test_on_the_robot_it_passes_and_the_check_sees_jaws_that_miss():
     assert found["arm_grasp"].geometric.value == found["arm_carry"].geometric.value == "PASS"
     assert found["wro_start_size"].geometric.value == "PASS"
     assert not report.approved_for_manufacturing
+    # the screening counts the arm's overhang, and never says longer than what is built
+    bound = search.plan(request("wro_with_pick"), LIBRARY, LAYOUT)["length"]
+    actual = search.metrics(design)["size_mm"][1]
+    assert actual - 15 < bound <= actual + 0.05, (bound, actual)
     # nothing under a plate lifts it off the bed: only screw recesses and the lap tongue hang
     from mechstudio.cad import printfiles
     hanging = {n: printfiles.overhang(*printfiles.welded(s))[0]

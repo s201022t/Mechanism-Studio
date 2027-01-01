@@ -572,6 +572,17 @@ def generate(request: dict, library: dict[str, Component], layout: dict, plan_on
     if plan_only:
         extra = 1 if deck else 0
         overall = max(y_front, deck_front) - min(y_rear, -deck_rear)
+        if unit:
+            # The arm, lengthened as it will be built, reaches past the plate. Measured
+            # only back to where a wheel, the caster or a part certainly is, so that
+            # this stays a lower bound of the finished robot.
+            ahead = arm_at[1] + unit.reaching(request, library, arm_at[1], y_front, plate_top + arm_rise,
+                                              r["min_ground_clearance"], plate_top, check=False).extent()[1]
+            behind = [-wheel_d / 2, caster_y - caster_d / 2]
+            behind += [y - item.size[1] / 2 for item, _, y in [*placed, *sensor_places, *upper] if item.role != "arm"]
+            if deck:
+                behind.append(-controller_item.size[1] / 2)
+            overall = max(overall, ahead - min(behind))
         # the plate can only be shorter than this by its rounded corners
         if limit and overall > limit[1] + 2.0:
             raise DesignError(f"大会の開始サイズ {limit[1]} mm を超えます(全長 約{overall:.0f} mm)", "no_solution")

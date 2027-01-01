@@ -19,7 +19,7 @@ STAGE = 7            # the finished unit goes on after the base is assembled
 SAMPLES = 8          # poses kept as obstacles for the rest of the robot
 
 
-@lru_cache(maxsize=8)
+@lru_cache(maxsize=32)          # screening asks for one arm per layout position
 def _generate(payload: str, library_key: int, check: bool):
     return arm.generate(json.loads(payload), _LIBRARIES[library_key], check)
 
@@ -65,17 +65,25 @@ class Unit:
     def _turned(self, x: float, y: float) -> tuple[float, float]:
         return {90: (-y, x), 180: (-x, -y), 270: (y, -x)}[self.turn]
 
+    def extent(self) -> tuple[float, float]:
+        """How far the whole arm, as assembled, reaches behind and ahead of the centre it is placed by."""
+        shapes = list(self.stage["printed"].values()) + [i.shape for i in self.built.instances]
+        boxes = [kernel.bbox(kernel.rotate(s, (0, 0, 0), (0, 0, 1), self.turn)) for s in shapes]
+        centre = (self.plate[1] + self.plate[3]) / 2
+        return min(b[0][1] for b in boxes) - centre, max(b[1][1] for b in boxes) - centre
+
     def reaching(self, request: dict, library: dict, centre_y: float, front_y: float,
-                 plate_top: float, ground_clearance: float, plate_surface: float | None = None) -> "Unit":
+                 plate_top: float, ground_clearance: float, plate_surface: float | None = None,
+                 check: bool = True) -> "Unit":
         """The same arm, lengthened so that its working end passes the front of the base."""
         if self.kind == "pick":                     # the fingers hang down to where the object stands
             wanted = dict(request["arm"])
             wanted.setdefault("floor_below_mm", round(plate_top, 2))
             if plate_surface is not None:          # the gripper hangs ahead of the plate, just above its level
                 wanted.setdefault("keep_above_mm", round(plate_surface + 2.0, 2))
-            return Unit({**request, "arm": wanted}, library, check=True)
+            return Unit({**request, "arm": wanted}, library, check=check)
         if self.lift:
-            return Unit(request, library, check=True)
+            return Unit(request, library, check=check)
         facts = self.built.facts
         dy = centre_y - (self.plate[1] + self.plate[3]) / 2
         wanted = dict(request["arm"])
@@ -91,7 +99,7 @@ class Unit:
         elif self.turn != 180 and "reach_mm" not in wanted:
             tip = facts["rack_ends"][1] + travel if self.kind == "rack" else -facts["rack_ends"][0]
             wanted["reach_mm"] = round(max(0.0, front_y + 10.0 - dy - tip), 1)
-        return Unit({**request, "arm": wanted}, library, check=True)
+        return Unit({**request, "arm": wanted}, library, check=check)
 
     def poses(self):
         """(name, shape) of the moving parts at samples over the whole travel."""

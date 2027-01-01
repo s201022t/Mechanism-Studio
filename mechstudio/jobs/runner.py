@@ -176,6 +176,11 @@ def run_job(request: dict, directory: Path, *, time_limit: float = 600, max_cand
     state = {"request": request, "status": "running", "total": len(layouts), "done": 0,
              "results": [], "best": None, "message": "", "pid": os.getpid()}
 
+    priority = request.get("priority", "size")
+
+    def rank(result: dict) -> tuple:
+        return search.score(result, priority)
+
     def snapshot(status: str, message: str) -> None:
         ordered = [results[k] for k in (search.candidate_key(request, l) for l in layouts) if k in results]
         # a candidate with a failed check is kept in the record but never offered
@@ -192,6 +197,7 @@ def run_job(request: dict, directory: Path, *, time_limit: float = 600, max_cand
     # ones are built first so that a good design appears early.
     exhaustive = request.get("search") == "exhaustive"
     bounds: dict[str, dict] = {}
+    snapshot("running", "配置を事前確認中")
     for layout in list(pending):
         key = search.candidate_key(request, layout)
         found = search.plan(request, library, layout)
@@ -204,8 +210,6 @@ def run_job(request: dict, directory: Path, *, time_limit: float = 600, max_cand
             status, message = "needs_input", found["message"]
             pending.clear()
             break
-    priority = request.get("priority", "size")
-
     def likely(layout: dict) -> tuple:
         bound = bounds[search.candidate_key(request, layout)]
         order = (bound["length"], bound["extra_parts"])
@@ -218,9 +222,6 @@ def run_job(request: dict, directory: Path, *, time_limit: float = 600, max_cand
     leads = list({l["controller"]: l for l in reversed(pending)}.values())[::-1]
     leads.sort(key=likely)
     pending = leads + [l for l in pending if l not in leads]
-
-    def rank(result: dict) -> tuple:
-        return search.score(result, priority)
 
     def prune() -> None:
         """Drop layouts that cannot rank above the best clean design found so far."""

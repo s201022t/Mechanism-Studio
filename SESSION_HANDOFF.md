@@ -11,6 +11,8 @@ T00-6: 板をフレーム構造にした(`design/frame.py`)。体積は標準ベ
 
 T00-8: baseの板が裏のネジ座で浮いて印刷される不具合を修正(`caster_spacer`、継ぎ目の座は上面)。印刷の確認は `tools/slice_check.py --support` も使うこと(サポートなしの成功は印刷できる証拠にならない)。
 
+T00-9: アーム付きの探索を高速化(下限にアームの張り出しを追加)。pickは約22分→約4.5分。下限の確認は、生成済みの `job.json` の各配置で `search.plan` の `length` が実寸以下であること。
+
 設計の形を変えたら `tools/sweep_layouts.py`、印刷の確認は `tools/slice_check.py`。
 
 ## コードの地図

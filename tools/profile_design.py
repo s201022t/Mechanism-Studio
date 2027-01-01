@@ -71,7 +71,7 @@ def instrument():
 def main(argv):
     name = argv[0] if argv else "wro_two_wheel"
     request = json.loads((ROOT / "examples" / f"{name}.json").read_text(encoding="utf-8"))
-    layout = dict(LAYOUT, **({"caster": "front", "arm_mount": "raised"} if "gripper" in name else {}))
+    layout = dict(LAYOUT, **({"caster": "front", "arm_mount": "raised"} if "gripper" in name or "pick" in name else {}))
     library = load_library()
     instrument()
     started = time.perf_counter()
