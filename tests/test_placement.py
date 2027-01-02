@@ -101,6 +101,15 @@ def test_the_base_with_a_pack_ahead_prints_flat_and_its_casters_can_be_set(symme
     assert sum("_washer_" in name for name in design.purchased) == 4
 
 
+def test_the_base_with_a_pack_behind_has_no_ceiling_to_bridge():
+    request = asked()
+    request["components"] = [c for c in request["components"] if c["id"] != "maker-reflect-130181"]
+    result, design = search.evaluate(request, LIBRARY, {**BOX, "battery": "behind", "boards": "rear", "caster": "rear"})
+    checks = {c["id"]: c for c in result["report"]["checks"]}
+    assert not [c for c in checks.values() if c["geometric"] == "FAIL"]
+    assert checks["print_support"]["geometric"] == "PASS"             # ledges under the pack, no floor across it
+
+
 def test_a_carried_object_moved_outwards_costs_margin():
     part = lambda name, at: {"name": name, "role": "x", "low": 100.0, "high": 100.0, "basis": "bounds", "at": at}
     parts = [part("body", (0.0, 0.0, 30.0)), part("arm", (0.0, 20.0, 60.0))]

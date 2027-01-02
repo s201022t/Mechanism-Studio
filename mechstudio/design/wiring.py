@@ -356,9 +356,11 @@ def _route(design, wider: float) -> None:
             for extra in (0.8, 1.6):                              # plan again with more room
                 if not line or not _clips(line, diameter / 2, printed):
                     break
-                wire["problem"] = ""
                 line = _attempt(grid, start, end, diameter, radius, cache, routed_cells, floor_z, wire, extra) or line
             if line:
+                # a failed second try leaves the first line, so its complaint goes too; whether
+                # that line really touches anything is the verifier's sweep of the exact wire
+                wire["problem"] = ""
                 break
         if not line and design.facts.get("architecture") == "stack":
             # the grid is coarser than the gap: plan once more to the bare bundle. The verifier sweeps

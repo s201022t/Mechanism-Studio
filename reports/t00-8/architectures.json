@@ -1,0 +1,291 @@
+{
+ "box": {
+  "status": "ok",
+  "message": null,
+  "metrics": {
+   "size_mm": [
+    197.0,
+    113.7,
+    69.6
+   ],
+   "printed_volume_cm3": 73.1,
+   "part_count": 5,
+   "cable_length_mm": 872.3,
+   "extension_holes": 10,
+   "unsupported_mm": 179.9,
+   "stability": {
+    "mass_g": [
+     253,
+     790
+    ],
+    "measured_parts": 0,
+    "parts": 22,
+    "com_mm": [
+     -0.0,
+     9.8,
+     35.6
+    ],
+    "com_low": [
+     -20.2,
+     2.8,
+     28.5
+    ],
+    "com_high": [
+     20.2,
+     16.8,
+     42.7
+    ],
+    "support": [
+     [
+      -85.3,
+      0.0
+     ],
+     [
+      0.0,
+      -25.5
+     ],
+     [
+      85.3,
+      0.0
+     ],
+     [
+      0.0,
+      47.6
+     ]
+    ],
+    "margin_mm": 17.0,
+    "empty_margin_mm": 17.0,
+    "tips": false,
+    "tip_limit_ms2": {
+     "forward_start": 5.12,
+     "sudden_stop": 4.49,
+     "turn_left": 8.05,
+     "turn_right": 8.04
+    },
+    "object_g": null,
+    "arm_poses": 0,
+    "drive_load": [
+     0.0,
+     0.941
+    ],
+    "drive_load_adjusted": [
+     0.647,
+     0.941
+    ]
+   },
+   "overhang_mm2": 277
+  },
+  "summary": {
+   "PASS": 11,
+   "FAIL": 0,
+   "UNKNOWN": 31,
+   "NOT_APPLICABLE": 0
+  },
+  "fail": [],
+  "stiffness": {
+   "base_plate": {
+    "volume_cm3": 29.85,
+    "max_deflection_mm": 1.796,
+    "strain_energy_Nmm": 4.089,
+    "loads_unsupported": 0
+   },
+   "controller_deck": {
+    "volume_cm3": 18.31,
+    "max_deflection_mm": 0.755,
+    "strain_energy_Nmm": 0.585,
+    "loads_unsupported": 0
+   }
+  }
+ },
+ "beam": {
+  "status": "ok",
+  "message": null,
+  "metrics": {
+   "size_mm": [
+    197.0,
+    113.7,
+    69.6
+   ],
+   "printed_volume_cm3": 71.5,
+   "part_count": 6,
+   "cable_length_mm": 863.7,
+   "extension_holes": 10,
+   "unsupported_mm": 207.0,
+   "stability": {
+    "mass_g": [
+     253,
+     788
+    ],
+    "measured_parts": 0,
+    "parts": 23,
+    "com_mm": [
+     -0.1,
+     9.9,
+     35.5
+    ],
+    "com_low": [
+     -20.3,
+     2.7,
+     28.4
+    ],
+    "com_high": [
+     20.2,
+     17.2,
+     42.6
+    ],
+    "support": [
+     [
+      -85.3,
+      0.0
+     ],
+     [
+      0.0,
+      -25.5
+     ],
+     [
+      85.3,
+      0.0
+     ],
+     [
+      0.0,
+      47.6
+     ]
+    ],
+    "margin_mm": 16.7,
+    "empty_margin_mm": 16.7,
+    "tips": false,
+    "tip_limit_ms2": {
+     "forward_start": 5.08,
+     "sudden_stop": 4.39,
+     "turn_left": 7.91,
+     "turn_right": 7.87
+    },
+    "object_g": null,
+    "arm_poses": 0,
+    "drive_load": [
+     0.0,
+     0.944
+    ],
+    "drive_load_adjusted": [
+     0.639,
+     0.944
+    ]
+   },
+   "overhang_mm2": 277
+  },
+  "summary": {
+   "PASS": 11,
+   "FAIL": 0,
+   "UNKNOWN": 31,
+   "NOT_APPLICABLE": 0
+  },
+  "fail": [],
+  "stiffness": {
+   "base_plate": {
+    "volume_cm3": 29.85,
+    "max_deflection_mm": 1.796,
+    "strain_energy_Nmm": 4.089,
+    "loads_unsupported": 0
+   },
+   "controller_deck": {
+    "volume_cm3": 11.96,
+    "max_deflection_mm": 2811993.632,
+    "strain_energy_Nmm": 100425.759,
+    "loads_unsupported": 0
+   },
+   "controller_deck_rear": {
+    "volume_cm3": 4.77,
+    "max_deflection_mm": 988240.075,
+    "strain_energy_Nmm": 788380.58,
+    "loads_unsupported": 0
+   }
+  }
+ },
+ "plate": {
+  "seconds": 179.9,
+  "message": "最良候補を出力しました。形状検査の不合格なし。未検証項目があるため製造承認はできません。",
+  "layout": {
+   "controller": "deck",
+   "rotate_controller": false,
+   "battery": "deck",
+   "boards": "front",
+   "caster": "rear"
+  },
+  "metrics": {
+   "size_mm": [
+    197.0,
+    156.8,
+    74.6
+   ],
+   "printed_volume_cm3": 90.2,
+   "part_count": 18,
+   "cable_length_mm": 692.8,
+   "extension_holes": 14,
+   "unsupported_mm": 54.1,
+   "stability": {
+    "mass_g": [
+     262,
+     811
+    ],
+    "measured_parts": 0,
+    "parts": 35,
+    "com_mm": [
+     0.0,
+     -11.3,
+     40.8
+    ],
+    "com_low": [
+     -19.8,
+     -20.6,
+     32.3
+    ],
+    "com_high": [
+     19.8,
+     -2.0,
+     49.2
+    ],
+    "support": [
+     [
+      -85.3,
+      0.0
+     ],
+     [
+      -40.0,
+      -28.0
+     ],
+     [
+      40.0,
+      -28.0
+     ],
+     [
+      85.3,
+      0.0
+     ]
+    ],
+    "margin_mm": 2.0,
+    "empty_margin_mm": 2.0,
+    "tips": false,
+    "tip_limit_ms2": {
+     "forward_start": 1.48,
+     "sudden_stop": 0.39,
+     "turn_left": 6.41,
+     "turn_right": 6.42
+    },
+    "object_g": null,
+    "arm_poses": 0,
+    "drive_load": [
+     0.265,
+     0.929
+    ],
+    "drive_load_adjusted": null
+   },
+   "overhang_mm2": 1007
+  },
+  "summary": {
+   "PASS": 11,
+   "FAIL": 0,
+   "UNKNOWN": 30,
+   "NOT_APPLICABLE": 0
+  }
+ }
+}

@@ -41,7 +41,7 @@ from .params import DesignError
 WALL_HALF = 30.0        # half length of a side wall
 SCREW_Y = 22.0          # floor and deck screws in a side wall
 TROUGH_T = 1.6          # walls of the battery trough
-FLOOR_T = 1.2           # its floor: as thin as a wall may be, the sensor plugs pass under it
+LEDGE_IN = 2.5          # how far its two ledges reach in under the battery
 TROUGH_FLOOR = 10.4     # the battery stands at this height: under the motor plugs, above the sensor plugs
 DECK_T = 3.0
 CASTER_SHIMS = 2        # 0.5 mm M8 washers under each screwed-in caster, its height adjustment
@@ -181,7 +181,7 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
     plate_half = wall_outer + EDGE
     motor_gap = 2 * (face_x - motor_len)
 
-    floor_z = TROUGH_FLOOR - FLOOR_T
+    floor_z = TROUGH_FLOOR - LEDGE_IN        # the lowest point of the trough
     if floor_z < r["min_ground_clearance"] + fixtures.STRAP_T:
         raise DesignError("電池の溝が最低地上高を下回ります", "no_solution")
     across_w = pack.size[1] / 2 + fixtures.FIT + TROUGH_T
@@ -466,8 +466,12 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
     recessed = between or spot == "behind"
     windows, window_rect = [], None
     if recessed:
-        add.append(_box(-trough_out, y_back_trough, trough_out, trough_front + TROUGH_T, floor_z, TROUGH_FLOOR))
+        # no bottom: the pack's two lower edges rest on 45 degree ledges, so that the
+        # floor, printed upside down, has no ceiling to bridge across the pack
         for way in (-1, 1):
+            ledge = [(way * (half_x - LEDGE_IN), TROUGH_FLOOR - LEDGE_IN), (way * trough_out, TROUGH_FLOOR - LEDGE_IN),
+                     (way * trough_out, TROUGH_FLOOR + fixtures.FIT), (way * trough_in, TROUGH_FLOOR + fixtures.FIT)]
+            add.append(kernel.prism_xz(ledge, y_back_trough, trough_front + TROUGH_T))
             add.append(_box(way * trough_in, y_back_trough, way * trough_out, trough_front + TROUGH_T,
                             TROUGH_FLOOR - 0.01, plate_bottom + 0.01))
         add.append(_box(-trough_out, trough_front, trough_out, trough_front + TROUGH_T,
@@ -548,9 +552,9 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
             far = pack_back - 0.5
             strap(f"strap_battery_{index + 1}", [
                 _box(x - 5, far - 0.5, x + 5, slot_y + 0.5, pack_top, pack_top + fixtures.STRAP_T),
-                _box(x - 5, far - 0.5, x + 5, slot_y + 0.5, floor_z - fixtures.STRAP_T, floor_z),
-                _box(x - 5, far - 0.5, x + 5, far + 0.4, floor_z - fixtures.STRAP_T, pack_top + fixtures.STRAP_T),
-                _box(x - 5, slot_y - 0.5, x + 5, slot_y + 0.5, floor_z - fixtures.STRAP_T,
+                _box(x - 5, far - 0.5, x + 5, slot_y + 0.5, TROUGH_FLOOR - fixtures.STRAP_T, TROUGH_FLOOR - 0.02),
+                _box(x - 5, far - 0.5, x + 5, far + 0.4, TROUGH_FLOOR - fixtures.STRAP_T, pack_top + fixtures.STRAP_T),
+                _box(x - 5, slot_y - 0.5, x + 5, slot_y + 0.5, TROUGH_FLOOR - fixtures.STRAP_T,
                      pack_top + fixtures.STRAP_T)])
             rects.append(_rect(x - 7, slot_y - 3, x + 7, slot_y + 3))
         for way in (-1, 1):                          # the plug and the lead leave through an end of the tray

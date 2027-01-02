@@ -1,0 +1,137 @@
+{
+ "presets": {
+  "machine": "Bambu Lab A1 mini 0.4 nozzle",
+  "process": "0.20mm Standard @BBL A1M",
+  "filament": "Bambu PLA Basic @BBL A1M"
+ },
+ "folders": {
+  "out/t008_sweep/casters_2/best": {
+   "parts": {
+    "base_plate": {
+     "sliced": true,
+     "exit_code": 0,
+     "error": "Success.",
+     "grams": 27.15,
+     "seconds": 4403,
+     "support": "false",
+     "outside": "false",
+     "warnings": []
+    },
+    "controller_deck": {
+     "sliced": true,
+     "exit_code": 0,
+     "error": "Success.",
+     "grams": 16.91,
+     "seconds": 2851,
+     "support": "false",
+     "outside": "false",
+     "warnings": [
+      "not_support_traditional_timelapse",
+      "not_support_traditional_timelapse"
+     ]
+    },
+    "frame_left": {
+     "sliced": true,
+     "exit_code": 0,
+     "error": "Success.",
+     "grams": 11.08,
+     "seconds": 2245,
+     "support": "false",
+     "outside": "false",
+     "warnings": []
+    },
+    "frame_right": {
+     "sliced": true,
+     "exit_code": 0,
+     "error": "Success.",
+     "grams": 11.08,
+     "seconds": 2243,
+     "support": "false",
+     "outside": "false",
+     "warnings": []
+    },
+    "motor_partition": {
+     "sliced": true,
+     "exit_code": 0,
+     "error": "Success.",
+     "grams": 0.81,
+     "seconds": 966,
+     "support": "false",
+     "outside": "false",
+     "warnings": [
+      "not_support_traditional_timelapse",
+      "not_support_traditional_timelapse"
+     ]
+    }
+   },
+   "sliced": 5,
+   "of": 5,
+   "grams": 67.0,
+   "seconds": 12708
+  },
+  "out/t008_sweep/holdout_no_sensors/best": {
+   "parts": {
+    "base_plate": {
+     "sliced": true,
+     "exit_code": 0,
+     "error": "Success.",
+     "grams": 18.03,
+     "seconds": 3082,
+     "support": "false",
+     "outside": "false",
+     "warnings": [
+      "not_support_traditional_timelapse",
+      "not_support_traditional_timelapse"
+     ]
+    },
+    "controller_deck": {
+     "sliced": true,
+     "exit_code": 0,
+     "error": "Success.",
+     "grams": 16.65,
+     "seconds": 2643,
+     "support": "false",
+     "outside": "false",
+     "warnings": []
+    },
+    "frame_left": {
+     "sliced": true,
+     "exit_code": 0,
+     "error": "Success.",
+     "grams": 11.26,
+     "seconds": 2272,
+     "support": "false",
+     "outside": "false",
+     "warnings": []
+    },
+    "frame_right": {
+     "sliced": true,
+     "exit_code": 0,
+     "error": "Success.",
+     "grams": 11.27,
+     "seconds": 2264,
+     "support": "false",
+     "outside": "false",
+     "warnings": []
+    },
+    "motor_partition": {
+     "sliced": true,
+     "exit_code": 0,
+     "error": "Success.",
+     "grams": 0.81,
+     "seconds": 966,
+     "support": "false",
+     "outside": "false",
+     "warnings": [
+      "not_support_traditional_timelapse",
+      "not_support_traditional_timelapse"
+     ]
+    }
+   },
+   "sliced": 5,
+   "of": 5,
+   "grams": 58.0,
+   "seconds": 11227
+  }
+ }
+}
