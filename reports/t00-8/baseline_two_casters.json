@@ -1,0 +1,672 @@
+{
+ "commit": "63edb5b",
+ "request": "examples/wro_two_casters.json",
+ "elapsed_s": 471.8,
+ "total": 216,
+ "ranked": [
+  {
+   "layout": {
+    "frame": "box",
+    "controller": "top",
+    "battery": "ahead",
+    "boards": "front",
+    "caster": "split"
+   },
+   "metrics": {
+    "size_mm": [
+     197.0,
+     125.9,
+     69.6
+    ],
+    "printed_volume_cm3": 74.4,
+    "part_count": 5,
+    "cable_length_mm": 869.5,
+    "extension_holes": 10,
+    "unsupported_mm": 203.4,
+    "stability": {
+     "mass_g": [
+      254,
+      792
+     ],
+     "measured_parts": 0,
+     "parts": 22,
+     "com_mm": [
+      0.0,
+      10.7,
+      36.2
+     ],
+     "com_low": [
+      -20.2,
+      3.0,
+      29.3
+     ],
+     "com_high": [
+      20.2,
+      18.4,
+      43.0
+     ],
+     "support": [
+      [
+       -85.3,
+       0.0
+      ],
+      [
+       0.0,
+       -25.5
+      ],
+      [
+       85.3,
+       0.0
+      ],
+      [
+       0.0,
+       47.6
+      ]
+     ],
+     "margin_mm": 15.6,
+     "empty_margin_mm": 15.6,
+     "tips": false,
+     "tip_limit_ms2": {
+      "forward_start": 5.13,
+      "sudden_stop": 4.08,
+      "turn_left": 7.31,
+      "turn_right": 7.31
+     },
+     "object_g": null,
+     "arm_poses": 0,
+     "drive_load": [
+      0.0,
+      0.937
+     ]
+    }
+   },
+   "summary": {
+    "PASS": 9,
+    "FAIL": 0,
+    "UNKNOWN": 31,
+    "NOT_APPLICABLE": 0
+   }
+  },
+  {
+   "layout": {
+    "frame": "beam",
+    "controller": "top",
+    "battery": "ahead",
+    "boards": "front",
+    "caster": "split"
+   },
+   "metrics": {
+    "size_mm": [
+     197.0,
+     125.9,
+     69.6
+    ],
+    "printed_volume_cm3": 72.5,
+    "part_count": 6,
+    "cable_length_mm": 865.6,
+    "extension_holes": 10,
+    "unsupported_mm": 199.5,
+    "stability": {
+     "mass_g": [
+      253,
+      789
+     ],
+     "measured_parts": 0,
+     "parts": 23,
+     "com_mm": [
+      0.0,
+      10.9,
+      36.2
+     ],
+     "com_low": [
+      -20.2,
+      2.9,
+      29.3
+     ],
+     "com_high": [
+      20.2,
+      19.0,
+      43.0
+     ],
+     "support": [
+      [
+       -85.3,
+       0.0
+      ],
+      [
+       0.0,
+       -25.5
+      ],
+      [
+       85.3,
+       0.0
+      ],
+      [
+       0.0,
+       47.6
+      ]
+     ],
+     "margin_mm": 15.2,
+     "empty_margin_mm": 15.2,
+     "tips": false,
+     "tip_limit_ms2": {
+      "forward_start": 5.1,
+      "sudden_stop": 3.96,
+      "turn_left": 7.09,
+      "turn_right": 7.09
+     },
+     "object_g": null,
+     "arm_poses": 0,
+     "drive_load": [
+      0.0,
+      0.939
+     ]
+    }
+   },
+   "summary": {
+    "PASS": 9,
+    "FAIL": 0,
+    "UNKNOWN": 31,
+    "NOT_APPLICABLE": 0
+   }
+  },
+  {
+   "layout": {
+    "frame": "box",
+    "controller": "rear",
+    "battery": "ahead",
+    "boards": "front",
+    "caster": "split"
+   },
+   "metrics": {
+    "size_mm": [
+     197.0,
+     117.4,
+     98.6
+    ],
+    "printed_volume_cm3": 95.5,
+    "part_count": 6,
+    "cable_length_mm": 1039.9,
+    "extension_holes": 8,
+    "unsupported_mm": 251.0,
+    "stability": {
+     "mass_g": [
+      265,
+      818
+     ],
+     "measured_parts": 0,
+     "parts": 23,
+     "com_mm": [
+      -0.0,
+      2.2,
+      38.2
+     ],
+     "com_low": [
+      -19.7,
+      -8.0,
+      30.2
+     ],
+     "com_high": [
+      19.6,
+      12.4,
+      46.1
+     ],
+     "support": [
+      [
+       -85.3,
+       0.0
+      ],
+      [
+       0.0,
+       -25.5
+      ],
+      [
+       85.3,
+       0.0
+      ],
+      [
+       0.0,
+       47.6
+      ]
+     ],
+     "margin_mm": 11.1,
+     "empty_margin_mm": 11.1,
+     "tips": false,
+     "tip_limit_ms2": {
+      "forward_start": 2.47,
+      "sudden_stop": 5.15,
+      "turn_left": 8.26,
+      "turn_right": 8.25
+     },
+     "object_g": null,
+     "arm_poses": 0,
+     "drive_load": [
+      0.0,
+      1.0
+     ]
+    }
+   },
+   "summary": {
+    "PASS": 9,
+    "FAIL": 0,
+    "UNKNOWN": 31,
+    "NOT_APPLICABLE": 0
+   }
+  },
+  {
+   "layout": {
+    "frame": "beam",
+    "controller": "rear",
+    "battery": "ahead",
+    "boards": "front",
+    "caster": "split"
+   },
+   "metrics": {
+    "size_mm": [
+     197.0,
+     117.4,
+     98.6
+    ],
+    "printed_volume_cm3": 91.0,
+    "part_count": 7,
+    "cable_length_mm": 1011.5,
+    "extension_holes": 8,
+    "unsupported_mm": 291.5,
+    "stability": {
+     "mass_g": [
+      262,
+      812
+     ],
+     "measured_parts": 0,
+     "parts": 24,
+     "com_mm": [
+      0.0,
+      2.4,
+      38.1
+     ],
+     "com_low": [
+      -19.8,
+      -8.1,
+      30.1
+     ],
+     "com_high": [
+      19.8,
+      12.9,
+      46.0
+     ],
+     "support": [
+      [
+       -85.3,
+       0.0
+      ],
+      [
+       0.0,
+       -25.5
+      ],
+      [
+       85.3,
+       0.0
+      ],
+      [
+       0.0,
+       47.6
+      ]
+     ],
+     "margin_mm": 11.1,
+     "empty_margin_mm": 11.1,
+     "tips": false,
+     "tip_limit_ms2": {
+      "forward_start": 2.46,
+      "sudden_stop": 5.05,
+      "turn_left": 8.22,
+      "turn_right": 8.22
+     },
+     "object_g": null,
+     "arm_poses": 0,
+     "drive_load": [
+      0.0,
+      1.0
+     ]
+    }
+   },
+   "summary": {
+    "PASS": 9,
+    "FAIL": 0,
+    "UNKNOWN": 31,
+    "NOT_APPLICABLE": 0
+   }
+  },
+  {
+   "layout": {
+    "frame": "box",
+    "controller": "rear",
+    "battery": "top",
+    "boards": "front",
+    "caster": "split"
+   },
+   "metrics": {
+    "size_mm": [
+     197.0,
+     117.4,
+     98.6
+    ],
+    "printed_volume_cm3": 95.5,
+    "part_count": 6,
+    "cable_length_mm": 937.9,
+    "extension_holes": 12,
+    "unsupported_mm": 206.0,
+    "stability": {
+     "mass_g": [
+      265,
+      818
+     ],
+     "measured_parts": 0,
+     "parts": 23,
+     "com_mm": [
+      -0.6,
+      -2.0,
+      41.6
+     ],
+     "com_low": [
+      -20.3,
+      -11.2,
+      33.1
+     ],
+     "com_high": [
+      19.1,
+      7.2,
+      50.0
+     ],
+     "support": [
+      [
+       -85.3,
+       0.0
+      ],
+      [
+       0.0,
+       -25.5
+      ],
+      [
+       85.3,
+       0.0
+      ],
+      [
+       0.0,
+       47.6
+      ]
+     ],
+     "margin_mm": 7.9,
+     "empty_margin_mm": 7.9,
+     "tips": false,
+     "tip_limit_ms2": {
+      "forward_start": 1.61,
+      "sudden_stop": 5.7,
+      "turn_left": 5.62,
+      "turn_right": 5.39
+     },
+     "object_g": null,
+     "arm_poses": 0,
+     "drive_load": [
+      0.0,
+      1.0
+     ]
+    }
+   },
+   "summary": {
+    "PASS": 9,
+    "FAIL": 0,
+    "UNKNOWN": 31,
+    "NOT_APPLICABLE": 0
+   }
+  },
+  {
+   "layout": {
+    "frame": "box",
+    "controller": "top",
+    "battery": "ahead",
+    "boards": "front",
+    "caster": "front"
+   },
+   "metrics": {
+    "size_mm": [
+     197.0,
+     121.4,
+     69.6
+    ],
+    "printed_volume_cm3": 75.1,
+    "part_count": 5,
+    "cable_length_mm": 887.7,
+    "extension_holes": 20,
+    "unsupported_mm": 223.8,
+    "stability": {
+     "mass_g": [
+      254,
+      793
+     ],
+     "measured_parts": 0,
+     "parts": 22,
+     "com_mm": [
+      0.0,
+      11.8,
+      36.2
+     ],
+     "com_low": [
+      -20.3,
+      3.8,
+      29.3
+     ],
+     "com_high": [
+      20.3,
+      19.9,
+      43.0
+     ],
+     "support": [
+      [
+       -85.3,
+       0.0
+      ],
+      [
+       85.3,
+       0.0
+      ],
+      [
+       25.0,
+       47.6
+      ],
+      [
+       -25.0,
+       47.6
+      ]
+     ],
+     "margin_mm": 3.8,
+     "empty_margin_mm": 3.8,
+     "tips": false,
+     "tip_limit_ms2": {
+      "forward_start": 0.86,
+      "sudden_stop": 6.32,
+      "turn_left": 9.08,
+      "turn_right": 9.08
+     },
+     "object_g": null,
+     "arm_poses": 0,
+     "drive_load": [
+      0.583,
+      0.921
+     ]
+    }
+   },
+   "summary": {
+    "PASS": 9,
+    "FAIL": 0,
+    "UNKNOWN": 31,
+    "NOT_APPLICABLE": 0
+   }
+  },
+  {
+   "layout": {
+    "frame": "beam",
+    "controller": "top",
+    "battery": "ahead",
+    "boards": "front",
+    "caster": "front"
+   },
+   "metrics": {
+    "size_mm": [
+     197.0,
+     121.4,
+     69.6
+    ],
+    "printed_volume_cm3": 73.2,
+    "part_count": 6,
+    "cable_length_mm": 884.7,
+    "extension_holes": 20,
+    "unsupported_mm": 220.8,
+    "stability": {
+     "mass_g": [
+      254,
+      790
+     ],
+     "measured_parts": 0,
+     "parts": 23,
+     "com_mm": [
+      0.0,
+      12.0,
+      36.1
+     ],
+     "com_low": [
+      -20.3,
+      3.6,
+      29.3
+     ],
+     "com_high": [
+      20.3,
+      20.4,
+      43.0
+     ],
+     "support": [
+      [
+       -85.3,
+       0.0
+      ],
+      [
+       85.3,
+       0.0
+      ],
+      [
+       25.0,
+       47.6
+      ],
+      [
+       -25.0,
+       47.6
+      ]
+     ],
+     "margin_mm": 3.6,
+     "empty_margin_mm": 3.6,
+     "tips": false,
+     "tip_limit_ms2": {
+      "forward_start": 0.83,
+      "sudden_stop": 6.21,
+      "turn_left": 8.93,
+      "turn_right": 8.93
+     },
+     "object_g": null,
+     "arm_poses": 0,
+     "drive_load": [
+      0.572,
+      0.924
+     ]
+    }
+   },
+   "summary": {
+    "PASS": 9,
+    "FAIL": 0,
+    "UNKNOWN": 31,
+    "NOT_APPLICABLE": 0
+   }
+  },
+  {
+   "layout": {
+    "controller": "deck",
+    "rotate_controller": false,
+    "battery": "deck",
+    "boards": "rear",
+    "caster": "rear"
+   },
+   "metrics": {
+    "size_mm": [
+     197.0,
+     164.2,
+     74.6
+    ],
+    "printed_volume_cm3": 97.1,
+    "part_count": 18,
+    "cable_length_mm": 919.4,
+    "extension_holes": 26,
+    "unsupported_mm": 174.2,
+    "stability": {
+     "mass_g": [
+      265,
+      820
+     ],
+     "measured_parts": 0,
+     "parts": 35,
+     "com_mm": [
+      -0.0,
+      -17.0,
+      40.5
+     ],
+     "com_low": [
+      -19.7,
+      -28.1,
+      32.1
+     ],
+     "com_high": [
+      19.6,
+      -5.9,
+      49.0
+     ],
+     "support": [
+      [
+       -85.3,
+       0.0
+      ],
+      [
+       -40.0,
+       -77.8
+      ],
+      [
+       40.0,
+       -77.8
+      ],
+      [
+       85.3,
+       0.0
+      ]
+     ],
+     "margin_mm": 5.9,
+     "empty_margin_mm": 5.9,
+     "tips": false,
+     "tip_limit_ms2": {
+      "forward_start": 9.95,
+      "sudden_stop": 1.17,
+      "turn_left": 9.87,
+      "turn_right": 9.87
+     },
+     "object_g": null,
+     "arm_poses": 0,
+     "drive_load": [
+      0.639,
+      0.925
+     ]
+    }
+   },
+   "summary": {
+    "PASS": 9,
+    "FAIL": 0,
+    "UNKNOWN": 30,
+    "NOT_APPLICABLE": 0
+   }
+  }
+ ]
+}
