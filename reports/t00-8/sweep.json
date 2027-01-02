@@ -1,6 +1,6 @@
 {
  "casters_1": {
-  "seconds": 313.1,
+  "seconds": 311.6,
   "layouts": 132,
   "status": "completed",
   "layout": {
@@ -15,31 +15,31 @@
     109.2,
     69.6
    ],
-   "printed_volume_cm3": 68.3,
+   "printed_volume_cm3": 69.9,
    "part_count": 5,
-   "cable_length_mm": 851.4,
+   "cable_length_mm": 862.1,
    "extension_holes": 20,
-   "unsupported_mm": 195.7,
+   "unsupported_mm": 206.4,
    "stability": {
     "mass_g": [
-     249,
-     771
+     250,
+     772
     ],
     "measured_parts": 0,
     "parts": 21,
     "com_mm": [
      -0.1,
-     10.0,
+     10.2,
      36.1
     ],
     "com_low": [
-     -20.6,
-     3.3,
-     29.3
+     -20.5,
+     3.4,
+     29.4
     ],
     "com_high": [
      20.3,
-     16.7,
+     17.0,
      42.8
     ],
     "support": [
@@ -56,20 +56,20 @@
       47.6
      ]
     ],
-    "margin_mm": 3.3,
-    "empty_margin_mm": 3.3,
+    "margin_mm": 3.4,
+    "empty_margin_mm": 3.4,
     "tips": false,
     "tip_limit_ms2": {
-     "forward_start": 0.76,
-     "sudden_stop": 4.44,
-     "turn_left": 8.02,
-     "turn_right": 7.96
+     "forward_start": 0.78,
+     "sudden_stop": 4.39,
+     "turn_left": 7.9,
+     "turn_right": 7.86
     },
     "object_g": null,
     "arm_poses": 0,
     "drive_load": [
-     0.648,
-     0.93
+     0.643,
+     0.929
     ],
     "drive_load_adjusted": null
    },

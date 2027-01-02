@@ -55,7 +55,9 @@ def request(**changes):
 
 
 def test_job_time_limit_then_resume(tmp_path):
-    data = request(competition=None)          # nothing is screened out before the time limit applies
+    # plate only: nothing is screened out before the time limit applies (frame layouts that
+    # cannot be built are recorded at once, without being generated)
+    data = request(competition=None, architecture="plate")
     first = runner.run_job(data, tmp_path, time_limit=0, max_candidates=2, workers=1)
     assert first["status"] == "time_limit" and first["done"] == 0
     second = runner.run_job(data, tmp_path, time_limit=600, max_candidates=2, workers=2)

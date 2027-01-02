@@ -57,5 +57,6 @@
     "dc-gearmotor-25mm-500rpm.connector_height": 6,
     "dc-gearmotor-25mm-500rpm.connector_depth": 8,
     "mpu6050-breakout.height": 5
-  }
+  },
+ "architecture": "auto"
 }
