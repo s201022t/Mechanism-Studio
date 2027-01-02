@@ -9,6 +9,6 @@ after_track_150,条件を満たす案がありません。多かった理由: �
 after_track_168,"{""frame"": ""box"", ""battery"": ""ahead"", ""boards"": ""front"", ""caster"": ""split""}",195.0,113.7,69.6,5,68.4,17.2,4.54,"[0.0, 0.943]","[0.653, 0.943]",833.8,188.3,277,8
 after_track_190,"{""frame"": ""box"", ""battery"": ""ahead"", ""boards"": ""front"", ""caster"": ""split""}",217.0,113.7,69.6,5,70.9,17.1,4.41,"[0.0, 0.943]","[0.654, 0.943]",858.2,206.3,277,10
 after_no_boards,"{""frame"": ""box"", ""battery"": ""ahead"", ""boards"": ""front"", ""caster"": ""split""}",197.0,113.7,69.6,5,64.9,20.0,5.07,"[0.0, 0.953]","[0.724, 0.953]",816.0,233.2,272,10
-after_strict_symmetry,"{""controller"": ""deck"", ""rotate_controller"": false, ""battery"": ""deck"", ""boards"": ""front"", ""caster"": ""rear""}",197.0,156.8,74.6,18,88.6,1.9,0.38,"[0.265, 0.931]",,692.8,72.6,1007,14
+after_strict_symmetry,"{""frame"": ""box"", ""battery"": ""ahead"", ""boards"": ""front"", ""caster"": ""split""}",197.0,125.9,69.6,5,71.1,15.9,4.18,"[0.0, 0.939]","[0.62, 0.939]",855.7,188.1,296,10
 after_holdout_two_sensors,"{""frame"": ""box"", ""battery"": ""ahead"", ""boards"": ""front"", ""caster"": ""split""}",203.0,113.7,69.6,5,68.3,27.6,6.38,"[0.0, 0.956]","[0.649, 0.956]",604.9,109.1,237,14
 after_holdout_no_sensors,"{""frame"": ""box"", ""battery"": ""behind"", ""boards"": ""rear"", ""caster"": ""rear""}",209.0,104.4,69.6,5,61.5,3.0,0.7,"[0.648, 0.936]",,412.6,44.8,2373,16

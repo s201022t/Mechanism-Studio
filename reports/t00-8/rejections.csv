@@ -79,15 +79,11 @@ no_boards,2,rejected: 大会の開始サイズ 250 mm を超えます(全長 約
 no_boards,2,rejected: 大会の開始サイズ 250 mm を超えます(全長 約276 mm)
 no_boards,2,rejected: 大会の開始サイズ 250 mm を超えます(全長 約279 mm)
 no_boards,2,rejected: 大会の開始サイズ 250 mm を超えます(全長 約275 mm)
-strict_symmetry,44,check:symmetry
+strict_symmetry,57,skipped: 最良候補より長くなるか部品が増えるため生成していません
 strict_symmetry,24,rejected: モータの間 17.0 mm に電池が入りません(トレッドを 7.3 mm 以上広げてください)
-strict_symmetry,21,check:cable_clearance
-strict_symmetry,21,skipped: 最良候補より長くなるか部品が増えるため生成していません
+strict_symmetry,14,(accepted)
 strict_symmetry,12,rejected: 小基板を床に置くのは、電池を立てた非対称の配置だけです
-strict_symmetry,10,check:support_balance
-strict_symmetry,8,(accepted)
-strict_symmetry,4,check:interference
-strict_symmetry,4,check:tool_access
+strict_symmetry,6,check:support_balance
 strict_symmetry,4,rejected: 中央の後ろキャスターが、電池を引き出す道に立ちます
 strict_symmetry,2,rejected: 大会の開始サイズ 250 mm を超えます(全長 約277 mm)
 strict_symmetry,2,rejected: 大会の開始サイズ 250 mm を超えます(全長 約278 mm)
@@ -97,6 +93,7 @@ strict_symmetry,2,rejected: 大会の開始サイズ 250 mm を超えます(全�
 strict_symmetry,2,rejected: 大会の開始サイズ 250 mm を超えます(全長 約318 mm)
 strict_symmetry,1,rejected: 大会の開始サイズ 250 mm を超えます(全長 約259 mm)
 strict_symmetry,1,rejected: 大会の開始サイズ 250 mm を超えます(全長 約279 mm)
+strict_symmetry,1,check:cable_clearance
 track_150,48,rejected: 左右のモータの後端が当たります(トレッド track_mm を 4.0 mm 以上広げてください)
 track_150,36,rejected: モータの間 -3.0 mm に立てた電池が入りません(トレッドを 19.6 mm 以上広げてください)
 track_150,24,rejected: モータの間 -3.0 mm に隔壁が入りません

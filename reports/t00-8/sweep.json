@@ -739,48 +739,47 @@
   }
  },
  "strict_symmetry": {
-  "seconds": 521.2,
+  "seconds": 242.7,
   "layouts": 132,
   "status": "completed",
   "layout": {
-   "controller": "deck",
-   "rotate_controller": false,
-   "battery": "deck",
+   "frame": "box",
+   "battery": "ahead",
    "boards": "front",
-   "caster": "rear"
+   "caster": "split"
   },
   "metrics": {
    "size_mm": [
     197.0,
-    156.8,
-    74.6
+    125.9,
+    69.6
    ],
-   "printed_volume_cm3": 88.6,
-   "part_count": 18,
-   "cable_length_mm": 692.8,
-   "extension_holes": 14,
-   "unsupported_mm": 72.6,
+   "printed_volume_cm3": 71.1,
+   "part_count": 5,
+   "cable_length_mm": 855.7,
+   "extension_holes": 10,
+   "unsupported_mm": 188.1,
    "stability": {
     "mass_g": [
-     261,
-     809
+     252,
+     788
     ],
     "measured_parts": 0,
-    "parts": 35,
+    "parts": 22,
     "com_mm": [
      0.0,
-     -11.3,
-     40.8
+     10.5,
+     35.6
     ],
     "com_low": [
-     -19.8,
-     -20.6,
-     32.3
+     -20.3,
+     2.9,
+     28.5
     ],
     "com_high": [
-     19.8,
-     -1.9,
-     49.3
+     20.3,
+     18.1,
+     42.7
     ],
     "support": [
      [
@@ -788,41 +787,44 @@
       0.0
      ],
      [
-      -40.0,
-      -28.0
-     ],
-     [
-      40.0,
-      -28.0
+      0.0,
+      -25.5
      ],
      [
       85.3,
       0.0
+     ],
+     [
+      0.0,
+      47.6
      ]
     ],
-    "margin_mm": 1.9,
-    "empty_margin_mm": 1.9,
+    "margin_mm": 15.9,
+    "empty_margin_mm": 15.9,
     "tips": false,
     "tip_limit_ms2": {
-     "forward_start": 1.48,
-     "sudden_stop": 0.38,
-     "turn_left": 6.4,
-     "turn_right": 6.4
+     "forward_start": 5.13,
+     "sudden_stop": 4.18,
+     "turn_left": 7.49,
+     "turn_right": 7.49
     },
     "object_g": null,
     "arm_poses": 0,
     "drive_load": [
-     0.265,
-     0.931
+     0.0,
+     0.939
     ],
-    "drive_load_adjusted": null
+    "drive_load_adjusted": [
+     0.62,
+     0.939
+    ]
    },
-   "overhang_mm2": 1007
+   "overhang_mm2": 296
   },
   "summary": {
    "PASS": 11,
    "FAIL": 0,
-   "UNKNOWN": 30,
+   "UNKNOWN": 31,
    "NOT_APPLICABLE": 0
   }
  },
