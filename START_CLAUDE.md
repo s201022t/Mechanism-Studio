@@ -17,3 +17,7 @@
 
 ## T00-7 最新優先指示
 `docs/T00-7_WRO_PRACTICAL_REDESIGN.md` と `docs/T00-7_NEXT_PROMPT.md` を最優先で実行。旧配置制約・寸法既定値と矛盾する場合はT00-7を優先。既存検証基準は維持。
+
+
+## T00-8 所有者最新指示（2027-01-02）
+`docs/T00-8_BASE_REDESIGN.md`、`docs/T00-8_RESEARCH.md`、`docs/T00-8_NEXT_PROMPT.md` を最優先。MOTION基板面は地面と平行(HARD)、縦置き・傾斜禁止。ベース品質に集中し、新規アーム開発は後回し。旧T00-7の矛盾する配置許可を上書き。既存回帰・実機承認基準は維持。

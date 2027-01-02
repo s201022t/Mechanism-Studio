@@ -55,3 +55,7 @@ Read `docs/T00-4_DESIGN_QUALITY.md` and `docs/T00-4_OWNER_ANSWERS.md` before con
 
 ## T00-7 追加指示(2027-01-02)
 `docs/T00-7_ADDENDUM_2027-01-02.md` を読み、他のT00-7文書と矛盾する場合はこれを優先する。
+
+
+## T00-8 所有者最新指示（2027-01-02）
+`docs/T00-8_BASE_REDESIGN.md`、`docs/T00-8_RESEARCH.md`、`docs/T00-8_NEXT_PROMPT.md` を最優先。MOTION基板面は地面と平行(HARD)、縦置き・傾斜禁止。ベース品質に集中し、新規アーム開発は後回し。旧T00-7の矛盾する配置許可を上書き。既存回帰・実機承認基準は維持。
