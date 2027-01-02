@@ -1321,10 +1321,6 @@ def layouts(request: dict | None = None) -> list[dict]:
                     for caster in ("rear", "front"):
                         result.append({"controller": controller, "rotate_controller": rotate,
                                        "battery": battery, "boards": boards, "caster": caster})
-    if request and request.get("arm") and architecture == "auto":
-        from . import stack              # the arm takes the deck: only with the controller standing behind
-        stacked = [l for l in stack.layouts() if l["frame"] == "box" and l["controller"] == "rear"
-                   and l["battery"] != "top"]
     if request and request.get("arm"):
         result = [{**layout, "arm_mount": mount} for layout in result for mount in ("raised", "level")]
         # with an arm ahead, length matters: also try the sensors next to the motors

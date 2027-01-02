@@ -167,7 +167,8 @@ def run_job(request: dict, directory: Path, *, time_limit: float = 600, max_cand
     results: dict[str, dict] = {}
     if state_path.exists():
         previous = json.loads(state_path.read_text(encoding="utf-8"))
-        if previous.get("request") == request:
+        # results of older code were made under older rules (a standing board, say): never reuse them
+        if previous.get("request") == request and previous.get("code") == code_stamp():
             results = {r["key"]: r for r in previous.get("results", [])}
     (directory / "control").unlink(missing_ok=True)
 
@@ -175,7 +176,7 @@ def run_job(request: dict, directory: Path, *, time_limit: float = 600, max_cand
     layouts = every[:max_candidates + sum(1 for l in every if l.get("frame"))]    # the frames do not use up the cap
     started = time.monotonic()
     state = {"request": request, "status": "running", "total": len(layouts), "done": 0,
-             "results": [], "best": None, "message": "", "pid": os.getpid()}
+             "results": [], "best": None, "message": "", "pid": os.getpid(), "code": code_stamp()}
 
     priority = request.get("priority", "size")
     preferences = request.get("preferences")

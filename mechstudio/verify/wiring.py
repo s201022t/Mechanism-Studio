@@ -90,7 +90,7 @@ def check_routes(design, report: Report, everything) -> None:
         radius = wire["diameter"] / 2
         # A lead on a part that itself moves travels with it: near that plug the positions the
         # moving mechanism sweeps are no obstacle. The mechanism reports the slack as unverified.
-        moving = "frame" in source.pose
+        moving = "frame" in source.pose and source.role != "battery"   # a pack on its edge does not move
         for label, port in (("plug", start), ("plug", end)):
             centre, size = port.connector
             box = kernel.box(*(centre[i] - size[i] / 2 + 0.05 for i in range(3)),

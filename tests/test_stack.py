@@ -100,11 +100,10 @@ def test_unsupported_requests_are_refused_not_bent_to_fit(changes):
         base.generate(asked(**changes), LIBRARY, BOX)
 
 
-def test_auto_offers_both_ways_and_gives_an_arm_only_a_free_deck():
+def test_auto_offers_both_ways_and_leaves_arms_to_the_plate():
     assert {search.family(l) for l in base.layouts(asked())} == {"plate", "stack-box", "stack-beam"}
-    with_arm = base.layouts(asked(arm={"mechanism": "gripper"}))
-    assert {search.family(l) for l in with_arm} == {"plate", "stack-box"}
-    assert all(l["controller"] == "rear" and l["battery"] != "top" for l in with_arm if l.get("frame"))
+    with_arm = base.layouts(asked(arm={"mechanism": "gripper"}))          # the frame's deck holds the board
+    assert {search.family(l) for l in with_arm} == {"plate"}
     assert {search.family(l) for l in base.layouts()} == {"plate"}
     with pytest.raises(DesignError):
         base.layouts(asked(architecture="tower"))

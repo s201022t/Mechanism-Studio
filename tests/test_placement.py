@@ -9,6 +9,8 @@ import pytest
 from mechstudio.cad import kernel
 from mechstudio.design import base, ports, search, stability, stack, wiring
 from mechstudio.design.params import DesignError
+from mechstudio.core.verification import Report, Status
+from mechstudio.verify.base import _check_controller_level
 from test_stack import BOX, LIBRARY, asked
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,28 +34,52 @@ def test_the_plug_is_at_the_back_of_the_can_and_adds_nothing_to_the_motor():
     assert low[0] - 0.01 <= centre[0] - size[0] / 2 and centre[0] + size[0] / 2 <= high[0] + 0.01
 
 
-def test_board_and_pack_are_chosen_independently():
-    found = {(l["controller"], l["battery"]) for l in stack.layouts()}
-    assert ("top", "top") not in found
-    assert {c for c, _ in found} == {"top", "rear", "front"}
-    assert {b for _, b in found} >= {"behind", "ahead", "top"}
+def test_no_layout_stands_or_tilts_the_controller():
+    assert all(l.get("controller", "top") == "top" for l in stack.layouts())
+    for seat in ("rear", "front", "left"):                  # also when asked for by hand or by an old job
+        with pytest.raises(DesignError):
+            base.generate(asked(), LIBRARY, {**BOX, "controller": seat})
+
+
+@pytest.mark.parametrize("axis,degrees", [((1, 0, 0), 90), ((1, 0, 0), 180), ((0, 1, 0), 8)],
+                         ids=["standing", "upside-down-frame", "tilted"])
+def test_the_checker_itself_refuses_a_board_that_is_not_level(axis, degrees):
+    design = base.generate(asked(), LIBRARY, BOX)
+    board, = design.instance("controller")
+    centre = board.pose["centre"]
+    if degrees == 180:                                      # the outline stays flat; the component side does not
+        board.pose["frame"] = [centre, [1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]]
+    else:
+        board.shape = kernel.rotate(board.shape, tuple(centre), axis, degrees)
+    report = Report()
+    _check_controller_level(design, report)
+    assert report.checks[0].status == Status.FAIL
+
+
+def test_a_pack_on_its_long_edge_fits_between_the_motors_under_a_level_board():
+    result, design = search.evaluate(asked(), LIBRARY, {**BOX, "battery": "edge", "caster": "front"})
+    assert result["status"] == "ok", result.get("message")
+    assert not [c["id"] for c in result["report"]["checks"] if c["geometric"] == "FAIL"]
+    pack, = design.instance("battery")
+    (x0, _, z0), (x1, _, z1) = kernel.bbox(pack.shape)
+    assert (x1 - x0, z1 - z0) == pytest.approx((16.0, 20.0))        # stood on its 16 mm edge
+    left, right = sorted(kernel.bbox(m.shape) for m in design.instance("motor"))
+    assert left[1][0] < x0 and x1 < right[0][0]
+    assert z1 < kernel.bbox(design.instance("controller")[0].shape)[0][2]
+
+
+def test_the_pack_on_edge_is_refused_when_the_motors_leave_no_room():
+    with pytest.raises(DesignError, match="track_mm|トレッド"):
+        base.generate(asked(track_mm=168), LIBRARY, {**BOX, "battery": "edge"})
 
 
 def test_a_pack_ahead_of_the_motors_balances_two_casters():
-    layout = {**BOX, "controller": "top", "battery": "ahead", "caster": "split"}
-    design = base.generate(asked(), LIBRARY, layout)
+    design = base.generate(asked(), LIBRARY, {**BOX, "battery": "ahead", "caster": "split"})
     pack, = design.instance("battery")
     motors = design.instance("motor")
     assert kernel.bbox(pack.shape)[0][1] > max(kernel.bbox(m.shape)[1][1] for m in motors)
     found = stability.evaluate(design)
     assert found["margin_mm"] > 10 and min(found["tip_limit_ms2"].values()) > 3
-
-
-def test_a_position_that_does_not_exist_is_refused_with_a_reason():
-    with pytest.raises(DesignError):
-        base.generate(asked(), LIBRARY, {**BOX, "controller": "top", "battery": "top"})
-    with pytest.raises(DesignError):
-        base.generate(asked(), LIBRARY, {**BOX, "controller": "left"})
 
 
 class _Plain:
@@ -112,26 +138,3 @@ def test_route_search_finds_what_a_plain_tuple_search_finds(seed):
                     heapq.heappush(queue, (total + math.dist(nxt, goal) * 1.6, total, nxt, move))
 
     assert wiring._search(grid, blocked, start, goal, floor) == plain()
-
-
-def test_the_arm_stands_on_the_deck_and_the_front_casters_move_under_it():
-    request = json.loads((ROOT / "examples" / "wro_with_pick_frame.json").read_text(encoding="utf-8"))
-    result, design = search.evaluate(request, LIBRARY, {"frame": "box", "controller": "rear", "battery": "ahead",
-                                                        "boards": "front", "caster": "front"})
-    assert result["status"] == "ok", result.get("message")
-    assert not [c["id"] for c in result["report"]["checks"] if c["geometric"] == "FAIL"]
-    length = result["metrics"]["size_mm"][1]
-    assert length <= 220 and result["metrics"]["part_count"] <= 19
-    found = result["metrics"]["stability"]
-    assert found["arm_poses"] == 9 and found["margin_mm"] > 5           # holding the object, over the whole lift
-    top = kernel.bbox(design.printed["controller_deck"])[1][2]
-    assert kernel.bbox(design.printed["arm_frame"])[0][2] > kernel.bbox(design.printed["base_plate"])[1][2]
-    assert top < kernel.bbox(design.printed["arm_frame"])[1][2]
-
-
-@pytest.mark.parametrize("changes", [{"controller": "top"}, {"battery": "top"}, {"frame": "beam"}])
-def test_the_arm_is_refused_where_something_else_takes_the_deck(changes):
-    request = json.loads((ROOT / "examples" / "wro_with_pick_frame.json").read_text(encoding="utf-8"))
-    layout = {"frame": "box", "controller": "rear", "battery": "ahead", "boards": "front", "caster": "front"}
-    with pytest.raises(DesignError):
-        base.generate(request, LIBRARY, {**layout, **changes})

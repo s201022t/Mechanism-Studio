@@ -22,7 +22,7 @@ from mechstudio.design import display, search          # noqa: E402
 from mechstudio.library.store import load_library      # noqa: E402
 
 # view -> (right, up, towards the viewer); the robot's front is +y
-VIEWS = {"top": ((1, 0, 0), (0, 1, 0), (0, 0, 1)), "front": ((-1, 0, 0), (0, 0, 1), (0, 1, 0)),
+VIEWS = {"bottom": ((1, 0, 0), (0, -1, 0), (0, 0, -1)), "top": ((1, 0, 0), (0, 1, 0), (0, 0, 1)), "front": ((-1, 0, 0), (0, 0, 1), (0, 1, 0)),
          "side": ((0, 1, 0), (0, 0, 1), (1, 0, 0)), "iso": ((.766, .643, 0), (-.383, .457, .803), (.516, -.616, .596)),
          "exploded": ((.766, .643, 0), (-.383, .457, .803), (.516, -.616, .596))}
 SCALE = 2.0         # pixels per millimetre

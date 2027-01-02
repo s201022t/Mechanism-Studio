@@ -216,6 +216,10 @@ def _rotating_envelopes(design) -> list:
 def obstacles(design) -> list:
     shapes = [s for n, s in design.printed.items() if not (n.startswith("wheel_") and not n.startswith("wheel_cover"))]
     shapes += [i.shape for i in design.instances if i.role != "tire"]
+    for inst in design.instances:      # a pack on its edge: its top edge is what a lead cuts; keep further off it
+        if inst.role == "battery" and "frame" in inst.pose:
+            (x0, y0, _), (x1, y1, z1) = kernel.bbox(inst.shape)
+            shapes.append(kernel.box(x0 - 1.5, y0, z1 - 4.0, x1 + 1.5, y1, z1 + 2.5))
     shapes += [s.shape(design.params.rules) for s in design.fasteners]
     shapes += [s for s, _ in design.purchased.values()]
     return shapes + [s for _, s in design.motion] + _rotating_envelopes(design)
@@ -322,6 +326,9 @@ def _route(design, wider: float) -> None:
     cache: dict[float, set] = {}
     routed_cells: list = []
     printed = [(s, kernel.bbox(s)) for n, s in design.printed.items() if n.startswith(("base_", "controller_deck"))]
+    # a pack stood on its edge leaves the motor leads a millimetre: plan again if one brushes it
+    printed += [(i.shape, kernel.bbox(i.shape)) for i in design.instances
+                if i.role == "battery" and "frame" in i.pose]
 
     def position(instance):
         a, b = kernel.bbox(instance.shape)

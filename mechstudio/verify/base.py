@@ -227,6 +227,28 @@ def _check_pick(design: Design, report: Report, everything, info: dict) -> None:
                "持ち上げた対象は指の摩擦だけで支える。サーボトルク、指の剛性、摩擦が未登録")
 
 
+def _check_controller_level(design: Design, report: Report) -> None:
+    """The controller board lies parallel to the ground, component side up (owner, 2027-01-02).
+
+    Measured on the placed solid against the part record, not read from the layout:
+    flat means the board's thickness direction is the vertical one.
+    """
+    p, bad = design.params, []
+    for board in design.instance("controller"):
+        cid = board.component_id
+        if "board_x" not in p.component(cid).params:
+            continue
+        thick = p.get(cid, "board_thickness") + p.get(cid, "component_height")
+        across = sorted((p.get(cid, "board_x"), p.get(cid, "board_y")))
+        size = kernel.size(board.shape)
+        if abs(size[2] - thick) > 0.05 or any(abs(a - b) > 0.05 for a, b in zip(sorted(size[:2]), across)):
+            bad.append(f"{board.key}: {size[0]:.1f}×{size[1]:.1f}×{size[2]:.1f} mm")
+        frame = board.pose.get("frame")
+        if frame and max(abs(a - b) for a, b in zip(frame[3], (0.0, 0.0, 1.0))) > 1e-6:
+            bad.append(f"{board.key}: 部品面の向きが真上でない")
+    report.add("controller_level", "制御基板が地面と平行で部品面が上", not bad, "; ".join(bad))
+
+
 def verify(design: Design) -> Report:
     report = Report()
     p, r, request = design.params, design.params.rules, design.request
@@ -249,6 +271,7 @@ def verify(design: Design) -> Report:
     for inst in design.instances:
         placed[inst.component_id] = placed.get(inst.component_id, 0) + 1
     wrong = {cid: (len(v), placed.get(cid, 0)) for cid, v in roles.items() if placed.get(cid, 0) != len(v)}
+    _check_controller_level(design, report)
     report.add("component_count", "要求した個数を全て配置した", not wrong,
                f"要求と配置の不一致: {wrong}" if wrong else "", measured=placed,
                required={c: len(v) for c, v in roles.items()})
