@@ -52,11 +52,26 @@ def _start_job(directory: Path) -> None:
         log.close()
 
 
+def withdraw_standing(state: dict) -> dict:
+    """Jobs saved by an older version may hold designs with a standing controller.
+
+    The board has to be parallel to the ground, so those are never offered again.
+    The saved file is left as it is.
+    """
+    for result in state.get("results", []):
+        if (result.get("layout") or {}).get("controller") in ("rear", "front"):
+            result.update(status="rejected", message="制御基板を立てた旧版の案は使いません(地面と平行が条件です)")
+            if state.get("best") == result.get("key"):
+                state["best"] = None
+    return state
+
+
 def job_state(directory: Path) -> dict:
     try:
         state = json.loads((directory / "job.json").read_text(encoding="utf-8"))
     except (FileNotFoundError, json.JSONDecodeError, PermissionError):
         state = {"status": "starting", "results": [], "done": 0, "total": 0, "best": None, "message": ""}
+    state = withdraw_standing(state)
     process = _processes.get(directory.name)
     alive = process is not None and process.poll() is None
     if not alive and state["status"] in ("running", "paused", "starting"):

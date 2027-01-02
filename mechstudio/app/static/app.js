@@ -483,8 +483,15 @@ async function poll() {
   updateStatus();
   renderCandidates();
   if (state.best && state.best !== selected && !picked) await select(state.best);
-  else if (!selected) renderProblems();
-  else if (state.status === 'completed' && !state.best) badge('条件を満たす案はありません', 'bad');
+  else if (!selected) {
+    renderProblems();
+    if (!['running', 'starting', 'paused', 'stopping'].includes(state.status)) {
+      // a finished job without a best design still shows one of its candidates, if it has any
+      const first = $('candidates').querySelector('button');
+      if (first) first.click();
+      else badge('条件を満たす案はありません', 'bad');
+    }
+  }
   if (state.status === 'needs_input') {
     badge('入力が必要です', 'bad');
     renderOverrides(state.results.flatMap((r) => r.missing || []));

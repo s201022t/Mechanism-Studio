@@ -15,6 +15,13 @@ from mechstudio.library.store import LibraryError, load_library, parse_component
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_a_saved_design_with_a_standing_controller_is_no_longer_offered():
+    old = {"best": "a", "results": [{"key": "a", "status": "ok", "layout": {"controller": "rear"}},
+                                    {"key": "b", "status": "ok", "layout": {"controller": "deck"}}]}
+    state = server.withdraw_standing(old)
+    assert [r["status"] for r in state["results"]] == ["rejected", "ok"] and state["best"] is None
+
+
 def test_unverified_input_downgrades_pass_but_never_hides_fail():
     report = Report()
     assert report.add("a", "a", True, inputs=[("x", "user_reported")]).status is Status.UNKNOWN
