@@ -5,14 +5,24 @@
   "filament": "Bambu PLA Basic @BBL A1M"
  },
  "folders": {
-  "out/t008_v2/best": {
+  "out/t008_final/two": {
    "parts": {
     "base_plate": {
      "sliced": true,
      "exit_code": 0,
      "error": "Success.",
-     "grams": 28.58,
-     "seconds": 5184,
+     "grams": 25.69,
+     "seconds": 4319,
+     "support": "false",
+     "outside": "false",
+     "warnings": []
+    },
+    "controller_deck": {
+     "sliced": true,
+     "exit_code": 0,
+     "error": "Success.",
+     "grams": 16.91,
+     "seconds": 2837,
      "support": "false",
      "outside": "false",
      "warnings": [
@@ -20,22 +30,12 @@
       "not_support_traditional_timelapse"
      ]
     },
-    "controller_deck": {
-     "sliced": true,
-     "exit_code": 0,
-     "error": "Success.",
-     "grams": 15.03,
-     "seconds": 2566,
-     "support": "false",
-     "outside": "false",
-     "warnings": []
-    },
     "frame_left": {
      "sliced": true,
      "exit_code": 0,
      "error": "Success.",
-     "grams": 11.03,
-     "seconds": 2239,
+     "grams": 11.08,
+     "seconds": 2245,
      "support": "false",
      "outside": "false",
      "warnings": []
@@ -44,8 +44,8 @@
      "sliced": true,
      "exit_code": 0,
      "error": "Success.",
-     "grams": 11.03,
-     "seconds": 2234,
+     "grams": 11.08,
+     "seconds": 2243,
      "support": "false",
      "outside": "false",
      "warnings": []
@@ -66,8 +66,8 @@
    },
    "sliced": 5,
    "of": 5,
-   "grams": 66.5,
-   "seconds": 13189
+   "grams": 65.6,
+   "seconds": 12610
   }
  }
 }

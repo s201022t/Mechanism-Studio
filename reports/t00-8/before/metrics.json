@@ -1,0 +1,88 @@
+{
+ "before": {
+  "request": "examples/wro_two_casters.json",
+  "layout": {
+   "frame": "box",
+   "controller": "top",
+   "battery": "ahead",
+   "boards": "front",
+   "caster": "split"
+  },
+  "metrics": {
+   "size_mm": [
+    197.0,
+    125.9,
+    69.6
+   ],
+   "printed_volume_cm3": 74.4,
+   "part_count": 5,
+   "cable_length_mm": 869.5,
+   "extension_holes": 10,
+   "unsupported_mm": 203.4,
+   "stability": {
+    "mass_g": [
+     254,
+     792
+    ],
+    "measured_parts": 0,
+    "parts": 22,
+    "com_mm": [
+     0.0,
+     10.7,
+     36.2
+    ],
+    "com_low": [
+     -20.2,
+     3.0,
+     29.3
+    ],
+    "com_high": [
+     20.2,
+     18.4,
+     43.0
+    ],
+    "support": [
+     [
+      -85.3,
+      0.0
+     ],
+     [
+      0.0,
+      -25.5
+     ],
+     [
+      85.3,
+      0.0
+     ],
+     [
+      0.0,
+      47.6
+     ]
+    ],
+    "margin_mm": 15.6,
+    "empty_margin_mm": 15.6,
+    "tips": false,
+    "tip_limit_ms2": {
+     "forward_start": 5.13,
+     "sudden_stop": 4.08,
+     "turn_left": 7.31,
+     "turn_right": 7.31
+    },
+    "object_g": null,
+    "arm_poses": 0,
+    "drive_load": [
+     0.0,
+     0.937
+    ]
+   }
+  },
+  "summary": {
+   "PASS": 9,
+   "FAIL": 0,
+   "UNKNOWN": 31,
+   "NOT_APPLICABLE": 0
+  },
+  "geometric_fail_count": 0,
+  "failed": []
+ }
+}

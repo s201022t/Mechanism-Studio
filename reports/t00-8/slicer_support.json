@@ -5,14 +5,14 @@
   "filament": "Bambu PLA Basic @BBL A1M"
  },
  "folders": {
-  "out/t008_v2/best": {
+  "out/t008_final/two": {
    "parts": {
     "base_plate": {
      "sliced": true,
      "exit_code": 0,
      "error": "Success.",
-     "grams": 54.55,
-     "seconds": 8020,
+     "grams": 25.8,
+     "seconds": 4358,
      "support": "true",
      "outside": "false",
      "warnings": [
@@ -24,18 +24,21 @@
      "sliced": true,
      "exit_code": 0,
      "error": "Success.",
-     "grams": 15.03,
-     "seconds": 2580,
+     "grams": 16.91,
+     "seconds": 2837,
      "support": "true",
      "outside": "false",
-     "warnings": []
+     "warnings": [
+      "not_support_traditional_timelapse",
+      "not_support_traditional_timelapse"
+     ]
     },
     "frame_left": {
      "sliced": true,
      "exit_code": 0,
      "error": "Success.",
-     "grams": 11.39,
-     "seconds": 2343,
+     "grams": 11.44,
+     "seconds": 2350,
      "support": "true",
      "outside": "false",
      "warnings": [
@@ -47,8 +50,8 @@
      "sliced": true,
      "exit_code": 0,
      "error": "Success.",
-     "grams": 11.38,
-     "seconds": 2343,
+     "grams": 11.43,
+     "seconds": 2353,
      "support": "true",
      "outside": "false",
      "warnings": [
@@ -72,8 +75,8 @@
    },
    "sliced": 5,
    "of": 5,
-   "grams": 93.2,
-   "seconds": 16252
+   "grams": 66.4,
+   "seconds": 12864
   }
  }
 }
