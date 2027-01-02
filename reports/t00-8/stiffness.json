@@ -1,0 +1,39 @@
+{
+ "layout": {
+  "frame": "box",
+  "battery": "ahead",
+  "boards": "front",
+  "caster": "split"
+ },
+ "step_mm": 3.5,
+ "styles": {
+  "lattice": {
+   "base_plate": {
+    "volume_cm3": 31.97,
+    "max_deflection_mm": 1.709,
+    "strain_energy_Nmm": 3.845,
+    "loads_unsupported": 0
+   },
+   "controller_deck": {
+    "volume_cm3": 17.22,
+    "max_deflection_mm": 1.044,
+    "strain_energy_Nmm": 0.821,
+    "loads_unsupported": 0
+   }
+  },
+  "members": {
+   "base_plate": {
+    "volume_cm3": 29.46,
+    "max_deflection_mm": 2.158,
+    "strain_energy_Nmm": 4.635,
+    "loads_unsupported": 0
+   },
+   "controller_deck": {
+    "volume_cm3": 15.81,
+    "max_deflection_mm": 0.983,
+    "strain_energy_Nmm": 0.736,
+    "loads_unsupported": 0
+   }
+  }
+ }
+}

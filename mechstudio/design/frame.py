@@ -75,12 +75,69 @@ def pockets(contour, z0, z1, rects, discs, rim, rib, pitch, rails=()):
     return result
 
 
-def lighten(plate, contour, z0, z1, rects, discs, rim, rib, pitch, rails=(), mirrored=False):
+def members(nodes, supports):
+    """Straight members from the points that carry something to the points that hold the plate.
+
+    A spanning tree grown outwards from the supports, so that every node has a
+    path to one, plus the shortest other link of each node, which closes
+    triangles. Returns pairs of points.
+    """
+    held = list(supports)
+    left = [n for n in nodes if n not in held]
+    pairs = []
+    while left:
+        node, to = min(((n, h) for n in left for h in held), key=lambda e: math.dist(*e))
+        pairs.append((node, to))
+        held.append(node)
+        left.remove(node)
+    for node in nodes:
+        tied = {b for a, b in pairs if a == node} | {a for a, b in pairs if b == node}
+        others = [h for h in held if h != node and h not in tied]
+        if others and node not in supports:
+            pairs.append((node, min(others, key=lambda h: math.dist(node, h))))
+    return pairs
+
+
+def skeleton(contour, z0, z1, rects, discs, rim, rib, supports, mirrored=False):
+    """Cutting solids that leave the rim, the used areas and members between them."""
+    lo, hi = z0 - 0.5, z1 + 0.5
+    x0, y0, x1, y1 = outline.bounds(contour)
+    inner = outline.clip([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], contour, rim)
+    if not inner:
+        return []
+    keep = [kernel.box(a - ISLAND, b - ISLAND, lo - 1, c + ISLAND, d + ISLAND, hi + 1) for a, b, c, d in rects]
+    keep += [kernel.cylinder((x, y, lo - 1), (0, 0, 1), radius, hi - lo + 2) for x, y, radius in discs]
+    nodes: list[tuple] = []
+    for point in [((a + c) / 2, (b + d) / 2) for a, b, c, d in rects] + [(x, y) for x, y, _ in discs]:
+        if all(math.dist(point, n) > 10.0 for n in nodes):
+            nodes.append(point)
+    pairs = members(nodes, list(supports))
+    if mirrored:
+        pairs += [((-a[0], a[1]), (-b[0], b[1])) for a, b in pairs]
+    seen = set()
+    for a, b in pairs:
+        key = tuple(sorted((tuple(round(v, 1) for v in a), tuple(round(v, 1) for v in b))))
+        length = math.dist(a, b)
+        if key in seen or length < 0.5:
+            continue
+        seen.add(key)
+        nx, ny = -(b[1] - a[1]) / length * rib / 2, (b[0] - a[0]) / length * rib / 2
+        keep.append(kernel.prism_xy([(a[0] + nx, a[1] + ny), (a[0] - nx, a[1] - ny),
+                                     (b[0] - nx, b[1] - ny), (b[0] + nx, b[1] + ny)], lo - 1, hi + 1))
+    rest = kernel.cut(kernel.prism_xy(inner, lo, hi), keep)
+    return [kernel.round_uprights(p, CORNER) for p in kernel.solids(rest)
+            if kernel.volume(p) >= SMALLEST * (hi - lo)]
+
+
+def lighten(plate, contour, z0, z1, rects, discs, rim, rib, pitch, rails=(), mirrored=False, supports=None):
     """``plate`` with its pockets cut, and the solids that were taken out of it.
 
     ``mirrored``: the plate is symmetric about x = 0 and has to stay so.
     """
-    voids = pockets(contour, z0, z1, rects, discs, rim, rib, pitch, rails)
+    if supports is None:
+        voids = pockets(contour, z0, z1, rects, discs, rim, rib, pitch, rails)
+    else:
+        voids = skeleton(contour, z0, z1, rects, discs, rim, rib, supports, mirrored)
     if not voids:
         return plate, []
     result = kernel.cut(plate, voids)

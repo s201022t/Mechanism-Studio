@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 from dataclasses import replace
 
-from ..cad import features, kernel
+from ..cad import features, kernel, printfiles
 from ..core.verification import Report, Status
 from ..design import stability
 from ..design.base import Design
@@ -227,6 +227,26 @@ def _check_pick(design: Design, report: Report, everything, info: dict) -> None:
                "持ち上げた対象は指の摩擦だけで支える。サーボトルク、指の剛性、摩擦が未登録")
 
 
+SUPPORT_FREE = 400.0     # mm2 hanging steeper than 45 degrees that holes and short bridges account for
+
+
+def _check_print_support(design: Design, report: Report) -> None:
+    """How much of each printed part hangs in the air in the orientation it is exported in.
+
+    A slicer reports success without supports even for a floor standing on two pins,
+    so the area is measured here. Above the allowance the part needs supports or a
+    redesign: left unverified, never passed.
+    """
+    shapes, _ = printfiles.oriented(design.printed, tuple(design.facts.get("print_flipped", ())))
+    areas = {name: round(printfiles.overhang(*printfiles.welded(shape))[0]) for name, shape in shapes.items()}
+    worst = {n: a for n, a in areas.items() if a > SUPPORT_FREE}
+    design.overhang_mm2 = sum(areas.values())
+    report.add("print_support", "サポートなしで印刷できる向きである",
+               Status.UNKNOWN if worst else Status.PASS,
+               "下向き面が多い(mm²): " + ", ".join(f"{n} {a}" for n, a in worst.items()) if worst else "",
+               measured=areas, required=SUPPORT_FREE)
+
+
 def _check_controller_level(design: Design, report: Report) -> None:
     """The controller board lies parallel to the ground, component side up (owner, 2027-01-02).
 
@@ -272,6 +292,7 @@ def verify(design: Design) -> Report:
         placed[inst.component_id] = placed.get(inst.component_id, 0) + 1
     wrong = {cid: (len(v), placed.get(cid, 0)) for cid, v in roles.items() if placed.get(cid, 0) != len(v)}
     _check_controller_level(design, report)
+    _check_print_support(design, report)
     report.add("component_count", "要求した個数を全て配置した", not wrong,
                f"要求と配置の不一致: {wrong}" if wrong else "", measured=placed,
                required={c: len(v) for c, v in roles.items()})

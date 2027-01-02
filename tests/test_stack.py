@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from mechstudio.cad import kernel
+from mechstudio.cad import kernel, printfiles
 from mechstudio.design import base, search
 from mechstudio.design.params import DesignError
 from mechstudio.jobs import ratings
@@ -78,7 +78,7 @@ def test_casters_on_both_sides_widen_the_support(built):
 def test_floor_is_turned_onto_its_flat_face_for_printing(built):
     design = built[1]
     assert design.facts["print_flipped"] == ["base_plate"]
-    turned, turns = search.oriented({"base_plate": design.printed["base_plate"]}, ("base_plate",))
+    turned, turns = printfiles.oriented({"base_plate": design.printed["base_plate"]}, ("base_plate",))
     assert turns["base_plate"]["print_turn"]["degrees"] == 180
 
 

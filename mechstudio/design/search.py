@@ -86,7 +86,9 @@ LOW_MM, TALL_WEIGHT = 70.0, 0.3     # each mm of height above this counts like 0
 
 def handicap(metrics: dict) -> float:
     """Soft preferences as millimetres of length: never negative, so a length bound stays a bound."""
-    return shakiness(metrics) + TALL_WEIGHT * max(0.0, metrics["size_mm"][2] - LOW_MM)
+    # every 200 mm2 that would need support beyond what holes account for counts like 1 mm
+    support = min(40.0, max(0.0, metrics.get("overhang_mm2", 0.0) - 600.0) / 200.0)
+    return shakiness(metrics) + support + TALL_WEIGHT * max(0.0, metrics["size_mm"][2] - LOW_MM)
 
 
 def score(result: dict, priority: str = "size", preferences: dict | None = None) -> tuple:
@@ -154,7 +156,8 @@ def evaluate(request: dict, library: dict, layout: dict) -> tuple[dict, base.Des
         return result, None
     result.update(status="ok", signature=geometry_signature(design), report=report.to_dict(),
                   metrics={**metrics(design), "unsupported_mm": unsupported_wire(report),
-                           "stability": getattr(design, "stability", None)}, facts={k: v for k, v in design.facts.items() if k != "fender_screws"})
+                           "stability": getattr(design, "stability", None),
+                           "overhang_mm2": getattr(design, "overhang_mm2", 0.0)}, facts={k: v for k, v in design.facts.items() if k != "fender_screws"})
     return result, design
 
 
@@ -171,31 +174,13 @@ def remove_previous_export(out) -> None:
             (out / name).unlink(missing_ok=True)
 
 
-def oriented(printed: dict, flipped: tuple = ()) -> tuple[dict, dict]:
-    """The parts turned for printing. The base plates are designed to print as they stand,
-    except the ``flipped`` ones, which are designed to lie on their top face."""
-    shapes, turns = {}, {}
-    for name, shape in printed.items():
-        if name in flipped:
-            shapes[name] = kernel.rotate(shape, (0, 0, 0), (1, 0, 0), 180)
-            turns[name] = {"print_turn": {"axis": [1, 0, 0], "degrees": 180}, "overhang_mm2": None}
-            continue
-        if name.startswith("base_"):
-            shapes[name] = shape
-            continue
-        shapes[name], turn, area = printfiles.print_orientation(shape)
-        turns[name] = {"print_turn": None if turn is None else {"axis": turn[0], "degrees": turn[1]},
-                       "overhang_mm2": area}
-    return shapes, turns
-
-
 def export(design: base.Design, result: dict, directory) -> list[str]:
     """STEP and STL of printed parts only, plus BOM and verification report."""
     out = Path(directory)
     out.mkdir(parents=True, exist_ok=True)
     remove_previous_export(out)
     written = []
-    printed, turns = oriented(design.printed, tuple(getattr(design, "facts", {}).get("print_flipped", ())))
+    printed, turns = printfiles.oriented(design.printed, tuple(getattr(design, "facts", {}).get("print_flipped", ())))
     for name, shape in design.printed.items():
         kernel.write_step(shape, out / f"{name}.step")        # STEP stays where the part is assembled
         kernel.write_stl(printed[name], out / f"{name}.stl")  # STL and 3MF as they go on the bed

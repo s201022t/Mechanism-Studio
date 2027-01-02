@@ -276,11 +276,15 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
             pack_front = -column[-1.0]
             pack_back = pack_front - pack.size[1]
             pack_z = TROUGH_FLOOR
-        else:                                        # on rails above the floor, clear of the caster studs
+        else:                                        # ahead of the motors
             pack_back = column[1.0]
             pack_front = pack_back + pack.size[1]
-            pack_z = max(plate_top, caster_h + thread_l if threaded else plate_top) + 0.4
             front_reach = pack_front + fixtures.SLOT_W + 1.5
+            # straight on the floor, which then prints flat side down without support;
+            # up on rails only where a caster stud stands under the pack
+            stud_y = max(SENSOR_AHEAD, front_reach + 24.1) - 15.4 - caster_d / 2 - 5.0
+            stud_under = threaded and front_count % 2 and stud_y - thread_d / 2 < pack_front
+            pack_z = caster_h + thread_l + 0.4 if stud_under else plate_top
         trough_front = pack_front + fixtures.FIT
     pack_top = pack_z + (pack.size[1] if on_edge else pack.size[2])
     trough_in = half_x + fixtures.FIT
@@ -556,11 +560,25 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
         # rails carry the pack over the caster studs, posts at its ends locate it,
         # two loops through the floor hold it; it slides out forwards
         for way in (-1, 1):
-            add.append(_box(way * (half_x - 24.0), pack_back, way * (half_x - 18.0), pack_front,
-                            plate_top - 0.01, pack_z))
-            for y0 in (pack_back, pack_front - 4.0):
-                add.append(_box(way * (half_x + fixtures.FIT), y0, way * (half_x + fixtures.FIT + TROUGH_T), y0 + 4.0,
-                                plate_top - 0.01, pack_z + 5.0))
+            if pack_z > plate_top:
+                add.append(_box(way * (half_x - 24.0), pack_back, way * (half_x - 18.0), pack_front,
+                                plate_top - 0.01, pack_z))
+            # an M3 cap screw from above with its nut under the floor: the head stops
+            # the pack at this end, and the floor stays flat to print on
+            head_r, head_h = r["m3_head_diameter"] / 2, r["m3_head_height"]
+            px, py = way * (half_x + fixtures.FIT + head_r), pack_y + 7.5
+            screw = kernel.fuse([kernel.cylinder((px, py, plate_top), (0, 0, 1), head_r, head_h),
+                                 kernel.cylinder((px, py, plate_bottom - fixtures.NUT_T), (0, 0, 1), 1.5,
+                                                 plate_t + fixtures.NUT_T + 0.01)])
+            side = "left" if way < 0 else "right"
+            design.purchased[f"pack_stop_{side}"] = (screw, "M3x6 socket screw (pack stop)")
+            design.purchased[f"pack_stop_nut_{side}"] = (kernel.cut(
+                hexagon((px, py, plate_bottom - fixtures.NUT_T), "z", fixtures.NUT_FLATS, fixtures.NUT_T),
+                [kernel.cylinder((px, py, plate_bottom - fixtures.NUT_T - 1), (0, 0, 1), 1.5, fixtures.NUT_T + 2)]),
+                "M3 nut")
+            design.purchased_stage[f"pack_stop_{side}"] = design.purchased_stage[f"pack_stop_nut_{side}"] = 0.2
+            cut.append(kernel.cylinder((px, py, plate_bottom - 1), (0, 0, 1), r["m3_clearance"] / 2, plate_t + 2))
+            rects.append(_rect(px - 4.0, py - 4.0, px + 4.0, py + 4.0))
             x = way * strap_x
             slots = (pack_back - 0.85, pack_front + 0.85)
             faces = (pack_back - 0.4, pack_front + 0.4)       # the strap lies against both long sides
@@ -691,6 +709,11 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
     bore = r["grid_bore"] if standard == "lego" else r["m3_clearance"]
     step = r["grid_pitch"] if standard == "lego" else r["m3_grid_pitch"]
     lightening = bool(request.get("lightening", True))
+    # measured with tools/compare_stiffness.py (reports/t00-8): the lattice is the
+    # stiffer floor for its weight, members from the fixing points the better deck
+    style = request.get("frame_style", "mixed")
+    if style not in ("mixed", "members", "lattice"):
+        raise DesignError("frame_style は mixed / members / lattice です", "missing_input", ["frame_style"])
     x_left, y_rear, x_right, y_front = outline.bounds(contour)
     grid_points = []
     if request.get("extension_grid", True):
@@ -716,7 +739,11 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
         used = blocked + ([(-k[2], k[1], -k[0], k[3]) for k in blocked] if strict_shape else [])
         discs = [(x, y, bore / 2 + frame.ISLAND) for x, y in grid_points]
         floor, voids["base_plate"] = frame.lighten(floor, contour, plate_bottom, plate_top, used, discs,
-                                                   r["frame_rim"], r["window_rib"], r["frame_pitch"], (), False)
+                                                   r["frame_rim"],
+                                                   r["member_width"] if style == "members" else r["floor_rib"],
+                                                   r["frame_pitch"], (), False,
+                                                   None if style != "members" else [(w * x, y) for x, y in floor_screws
+                                                                         for w in (-1, 1)])
     design.printed["base_plate"] = floor
     design.part_info["base_plate"] = {"stage": 0, "removal": ()}
     for name, shape in design.printed_frames.items():
@@ -810,7 +837,11 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
         if lightening:
             used = [u for u in deck_used if u[3] > y0 and u[1] < y1]
             part, voids[name] = frame.lighten(part, part_contour, deck_bottom, deck_top, used, [],
-                                              r["frame_rim"], r["window_rib"], r["frame_pitch"], (), False)
+                                              r["frame_rim"],
+                                              r["window_rib"] if style == "lattice" else r["member_width"],
+                                              r["frame_pitch"], (), False,
+                                              None if style == "lattice" else [(w * x, y) for x, y in deck_screws
+                                                                    for w in (-1, 1) if y0 <= y <= y1])
         design.printed[name] = part
         # in place before the side frames close in under their covers
         design.part_info[name] = {"stage": 0.4, "removal": ((0, 0, 60),)}

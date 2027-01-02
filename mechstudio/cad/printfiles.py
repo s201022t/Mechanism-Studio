@@ -83,6 +83,24 @@ def print_orientation(shape) -> tuple:
     return kernel.rotate(shape, (0, 0, 0), best[0], best[1]), best, round(found[best][0])
 
 
+def oriented(printed: dict, flipped: tuple = ()) -> tuple[dict, dict]:
+    """The parts turned for printing. The base plates are designed to print as they stand,
+    except the ``flipped`` ones, which are designed to lie on their top face."""
+    shapes, turns = {}, {}
+    for name, shape in printed.items():
+        if name in flipped:
+            shapes[name] = kernel.rotate(shape, (0, 0, 0), (1, 0, 0), 180)
+            turns[name] = {"print_turn": {"axis": [1, 0, 0], "degrees": 180}, "overhang_mm2": None}
+            continue
+        if name.startswith("base_"):
+            shapes[name] = shape
+            continue
+        shapes[name], turn, area = print_orientation(shape)
+        turns[name] = {"print_turn": None if turn is None else {"axis": turn[0], "degrees": turn[1]},
+                       "overhang_mm2": area}
+    return shapes, turns
+
+
 def write_3mf(parts: dict, path) -> None:
     objects, items, cursor = [], [], 0.0
     for number, (name, shape) in enumerate(parts.items(), start=1):
