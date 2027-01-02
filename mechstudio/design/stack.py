@@ -44,6 +44,7 @@ TROUGH_T = 1.6          # walls of the battery trough
 FLOOR_T = 1.2           # its floor: as thin as a wall may be, the sensor plugs pass under it
 TROUGH_FLOOR = 10.4     # the battery stands at this height: under the motor plugs, above the sensor plugs
 DECK_T = 3.0
+CASTER_SHIMS = 2        # 0.5 mm M8 washers under each screwed-in caster, its height adjustment
 NOSE = 11.0             # room ahead of a pack on its edge for the cap that holds its front end
 CAP_IN = 7.0            # how far that cap reaches back over the pack
 SENSOR_AHEAD = 72.0     # front end of the line sensors; their optics then sit about 70 mm ahead of the axle
@@ -604,7 +605,17 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
 
     for index, (x, y) in enumerate(caster_at):
         if threaded:
-            add.append(kernel.cylinder((x, y, caster_h), (0, 0, 1), pad_r, plate_bottom - caster_h + 0.01))
+            # washers between the caster and its pad: nominally all wheels and casters touch;
+            # taking one out lifts that caster, so that the driven wheels cannot be left hanging
+            seat = caster_h + CASTER_SHIMS * WASHER_T
+            add.append(kernel.cylinder((x, y, seat), (0, 0, 1), pad_r, plate_bottom - seat + 0.01))
+            for i in range(CASTER_SHIMS):
+                name = f"caster{index + 1}_washer_{i + 1}"
+                design.purchased[name] = (kernel.cut(
+                    kernel.cylinder((x, y, caster_h + i * WASHER_T), (0, 0, 1), 7.5, WASHER_T),
+                    [kernel.cylinder((x, y, caster_h + i * WASHER_T - 1), (0, 0, 1), thread_d / 2 + 0.2,
+                                     WASHER_T + 2)]), "M8 washer 0.5 mm (caster height)")
+                design.purchased_stage[name] = 1.6
             cut.append(kernel.cylinder((x, y, caster_h - 0.01), (0, 0, 1), thread_d / 2 - 0.5,
                                        max(thread_l, plate_top - caster_h) + 0.5))
         else:

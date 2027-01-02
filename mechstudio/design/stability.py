@@ -192,6 +192,11 @@ def evaluate(design, parts: list[dict] | None = None) -> dict:
     elif len({round(y, 2) for y in behind + ahead}) == 1:
         line = (behind + ahead)[0]
         drive = sorted(clip((line - y) / line) for y in (min(ys), max(ys)))
+    adjusted = None
+    if behind and ahead:      # the lighter end's caster set short: the wheels and one caster line carry it
+        share = lambda y: 1 - y / max(ahead) if y >= 0 else 1 - y / min(behind)
+        a, b = min(ys), max(ys)
+        adjusted = [clip(min(share(a), share(b))), clip(1.0 if a <= 0 <= b else max(share(a), share(b)))]
     return {
         "mass_g": [round(sum(p["low"] for p in parts)), round(sum(p["high"] for p in parts))],
         "measured_parts": sum(p["basis"] in EXACT for p in parts), "parts": len(parts),
@@ -200,5 +205,5 @@ def evaluate(design, parts: list[dict] | None = None) -> dict:
         "margin_mm": round(worst, 1), "empty_margin_mm": round(empty["margin"], 1),
         "tips": any(s["tips"] for s in every), "tip_limit_ms2": limits,
         "object_g": None if load_of(design) is None else round(load_of(design), 1), "arm_poses": len(loaded),
-        "drive_load": drive,
+        "drive_load": drive, "drive_load_adjusted": adjusted,
     }

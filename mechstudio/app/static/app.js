@@ -140,7 +140,7 @@ const REASON = {
   'stack-box': '側壁とタイヤカバーが一体、上面は1枚',
   'stack-beam': '側壁とタイヤカバーが一体、上面は前後の横梁',
 };
-const PACK = { ahead: '電池はモータの前に横置き', top: '電池は上面', behind: '電池はモータの後ろに横置き', rear: '電池は左右モータの間(後ろ寄り)', front: '電池は左右モータの間(前寄り)' };
+const PACK = { ahead: '電池はモータの前に横置き', top: '電池は上面', behind: '電池はモータの後ろに横置き', edge: '電池は左右モータの間に立てる(前寄り)', edge_mid: '電池は左右モータの間に立てる(中央)', rear: '電池は左右モータの間(後ろ寄り)', front: '電池は左右モータの間(前寄り)' };
 const SEAT = { top: '制御基板は上面', rear: '制御基板はモータの後ろに立てる', front: '制御基板はモータの前に立てる' };
 const reasonOf = (r) => (r.layout.frame ? `${SEAT[r.layout.controller ?? 'top']}、${PACK[r.layout.battery]}、${REASON[familyOf(r)]}` : REASON.plate);
 const familyOf = (r) => (r.layout.frame ? `stack-${r.layout.frame}` : 'plate');
@@ -372,15 +372,17 @@ const rank = (r) => {
 };
 
 // side by side numbers of the listed candidates; a row selects its candidate
-const PLACE = { front: '前', rear: '後', deck: '上段' };
+const PLACE = { front: '前', rear: '後', deck: '上段', ahead: '前方', behind: '後方', edge: '中央立て', edge_mid: '中央立て(中)' };
 function renderComparison(shown) {
   const columns = [
     ['案', (r, i) => i + 1], ['骨格', (r) => FAMILY[familyOf(r)]], ['長さ', (r) => r.metrics.size_mm[1]], ['高さ', (r) => r.metrics.size_mm[2]],
     ['点数', (r) => r.metrics.part_count], ['cm³', (r) => r.metrics.printed_volume_cm3],
     ['転倒余裕', (r) => (r.metrics.stability ? Math.round(r.metrics.stability.margin_mm) : '-')],
+    ['駆動輪荷重%', (r) => { const s = r.metrics.stability; const d = s?.drive_load_adjusted ?? s?.drive_load;
+      return d ? d.map((v) => Math.round(v * 100)).join('〜') : '-'; }],
     ['配線', (r) => (r.metrics.cable_length_mm ? Math.round(r.metrics.cable_length_mm) : '-')],
     ['浮き', (r) => (r.metrics.unsupported_mm === undefined ? '-' : Math.round(r.metrics.unsupported_mm))],
-    ['基板/電池', (r) => (r.layout.controller ? `${PLACE[r.layout.controller]}/${PLACE[r.layout.battery]}` : '-')],
+    ['基板/電池', (r) => (r.layout.battery ? `${PLACE[r.layout.controller ?? 'deck']}/${PLACE[r.layout.battery]}` : '-')],
   ];
   $('compare').hidden = shown.length < 2;
   $('compare-table').replaceChildren(el('table', {}, el('tr', {}, ...columns.map(([title]) => el('th', { textContent: title }))),

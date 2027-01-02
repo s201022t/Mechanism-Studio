@@ -40,7 +40,7 @@ def assembly_steps(design) -> list[str]:
         if not screw.bench:
             at(screw.stage)["screws"].append((screw.designation, _screw_way(screw.direction), screw.name, screw.into))
     for name, (_, label) in getattr(design, "purchased", {}).items():
-        at(2.5)["parts"].append((f"{label}({name})", "所定の位置に付ける"))
+        at(getattr(design, "purchased_stage", {}).get(name, 2.5))["parts"].append((f"{label}({name})", "所定の位置に付ける"))
 
     lines = []
     for stage in sorted(events):
@@ -63,6 +63,11 @@ def assembly_manual(design, title: str) -> str:
     if any(screw.bench for screw in design.fasteners):
         lines += ["アームは単体で組み立ててから、本体へ載せます。アーム内部のネジは下の一覧に含みません。", ""]
     lines += [f"{number}. {text}" for number, text in enumerate(assembly_steps(design), start=1)]
+    if any(n.startswith("caster") and "_washer_" in n for n in getattr(design, "purchased", {})):
+        lines += ["", "## キャスターの高さ調整", "",
+                  "キャスターと座の間に0.5 mm座金を2枚入れると、車輪と全キャスターが同じ高さで接地する設計です。"
+                  "前後両方にキャスターがある場合は、重心が寄っていない側の座金を1枚抜いて、駆動輪が浮かないようにします。"
+                  "平らな板の上で紙を挟んで確認してください。"]
     if getattr(design, "wires", None):
         lines += ["", "## 配線の通し方", ""]
         lines += [f"- {w['name']} → {w['to']} ({w.get('to_port', '')}): 長さ約 {w['length']:.0f} mm"
