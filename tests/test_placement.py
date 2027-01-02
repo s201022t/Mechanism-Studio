@@ -89,6 +89,18 @@ class _Plain:
         self.request, self.facts, self.instances = request, facts, []
 
 
+@pytest.mark.parametrize("symmetry", ["preferred", "strict"])
+def test_the_base_with_a_pack_ahead_prints_flat_and_its_casters_can_be_set(symmetry):
+    result, design = search.evaluate(asked(symmetry=symmetry), LIBRARY, {**BOX, "battery": "ahead", "caster": "split"})
+    checks = {c["id"]: c for c in result["report"]["checks"]}
+    assert not [c for c in checks.values() if c["geometric"] == "FAIL"]
+    assert checks["print_support"]["geometric"] == "PASS"
+    low, high = result["metrics"]["stability"]["drive_load"]
+    set_low, set_high = result["metrics"]["stability"]["drive_load_adjusted"]
+    assert low <= set_low <= set_high <= high and set_low > 0.5       # the washer taken out keeps the wheels loaded
+    assert sum("_washer_" in name for name in design.purchased) == 4
+
+
 def test_a_carried_object_moved_outwards_costs_margin():
     part = lambda name, at: {"name": name, "role": "x", "low": 100.0, "high": 100.0, "basis": "bounds", "at": at}
     parts = [part("body", (0.0, 0.0, 30.0)), part("arm", (0.0, 20.0, 60.0))]

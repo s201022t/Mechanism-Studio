@@ -800,10 +800,12 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
     # a slot beyond each motor port of the controller, where its lead comes up to the plug
     for port in p.component(controller).ports:
         if port.get("face") in ("+y", "-y") and port["name"].startswith("motor"):
-            u, way = port["at"][0], 1.0 if port["face"] == "+y" else -1.0
+            way = 1.0 if port["face"] == "+y" else -1.0
             y0, y1 = sorted((way * (controller_item.size[1] / 2 - 3.0), way * (controller_item.size[1] / 2 + 22.0)))
-            deck_cuts.append((u, (y0 + y1) / 2, _box(u - 5.0, y0, u + 5.0, y1, deck_bottom - 1, deck_top + 1)))
-            deck_used.append(_rect(u - 5.0, y0, u + 5.0, y1))
+            at = port["at"][0]
+            for u in ((at, -at) if request.get("symmetry") == "strict" else (at,)):
+                deck_cuts.append((u, (y0 + y1) / 2, _box(u - 5.0, y0, u + 5.0, y1, deck_bottom - 1, deck_top + 1)))
+                deck_used.append(_rect(u - 5.0, y0, u + 5.0, y1))
     # the far end of each motor lead comes up through the middle, beside the partition
     off = motor_gap / 2 + conn[1] / 2
     for name, side in base.SIDES:
@@ -847,10 +849,12 @@ def generate(request: dict, library: dict, layout: dict, plan_only: bool = False
         plain[name] = part
         if lightening:
             used = [u for u in deck_used if u[3] > y0 and u[1] < y1]
+            if strict_shape:
+                used = used + [(-k[2], k[1], -k[0], k[3]) for k in used]
             part, voids[name] = frame.lighten(part, part_contour, deck_bottom, deck_top, used, [],
                                               r["frame_rim"],
                                               r["window_rib"] if style == "lattice" else r["member_width"],
-                                              r["frame_pitch"], (), False,
+                                              r["frame_pitch"], (), strict_shape,
                                               None if style == "lattice" else [(w * x, y) for x, y in deck_screws
                                                                     for w in (-1, 1) if y0 <= y <= y1])
         design.printed[name] = part
